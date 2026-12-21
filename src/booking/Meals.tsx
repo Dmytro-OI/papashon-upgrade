@@ -1,0 +1,371 @@
+import { useEffect, useState } from 'react';
+import { Plus, Minus, Check, UtensilsCrossed, Clock3 } from 'lucide-react';
+import { Item, Service, money, deliveryLabel } from '../lib';
+import { clockAdd, within } from './model';
+
+export function Quantity({
+  value,
+  onChange,
+  min = 0,
+  max = 120,
+  label,
+}: {
+  value: number;
+  onChange: (n: number) => void;
+  min?: number;
+  max?: number;
+  label: string;
+}) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => setText(String(value)), [value]);
+  const commit = () => {
+    const number = text.trim() === '' ? value : Number(text);
+    const next = Number.isFinite(number) ? Math.min(max, Math.max(min, Math.round(number))) : value;
+    setText(String(next));
+    if (value !== next) onChange(next);
+  };
+  return (
+    <div className="quantity-control">
+      <button
+        aria-label={'Зменшити: ' + label}
+        disabled={value <= min}
+        onClick={() => onChange(value - 1)}
+      >
+        <Minus size={15} />
+      </button>
+      <input
+        type="number"
+        inputMode="numeric"
+        aria-label={label}
+        min={min}
+        max={max}
+        value={text}
+        onBlur={commit}
+        onChange={(e) => {
+          setText(e.target.value);
+          const n = Number(e.target.value);
+          if (e.target.value !== '' && Number.isInteger(n) && n >= min && n <= max) onChange(n);
+        }}
+      />
+      <button
+        aria-label={'Збільшити: ' + label}
+        disabled={value >= max}
+        onClick={() => onChange(value + 1)}
+      >
+        <Plus size={15} />
+      </button>
+    </div>
+  );
+}
+
+export default function Meals({
+  services,
+  items,
+  places,
+  onChange,
+  alwaysOpen = false,
+}: {
+  services: Service[];
+  items: Item[];
+  places: Item[];
+  onChange: (items: Item[]) => void;
+  alwaysOpen?: boolean;
+}) {
+  const food = services.filter((s) => s.category === 'food');
+  const selected = items.filter((i) => food.some((s) => s.id === i.service_id));
+  const [open, setOpen] = useState(alwaysOpen || selected.length > 0);
+  const stops = places.filter(
+    (p, i) => places.findIndex((other) => other.service_id === p.service_id) === i,
+  );
+  const [destination, setDestination] = useState(selected[0]?.parent_group);
+  const place =
+    stops.find((p) => p.service_id === (selected[0]?.parent_group ?? destination)) ?? stops[0];
+  const game = stops.some((p) => ['bowling', 'billiards'].includes(p.service_id));
+  const changePlace = (p: Item) => {
+    if (p === place && mealValid) return;
+    setDestination(p.service_id);
+    setPreferredTime(p.start);
+    onChange(
+      items.map((i) =>
+        food.some((s) => s.id === i.service_id)
+          ? { ...i, parent_group: p.service_id, start: p.start }
+          : i,
+      ),
+    );
+  };
+  const [preferredTime, setPreferredTime] = useState(selected[0]?.start || place?.start || '');
+  const times: string[] = [];
+  if (place)
+    for (
+      let time = place.start;
+      time < (place.end ?? '') && times.length < 48;
+      time = clockAdd(time, 30)
+    )
+      times.push(time);
+  const serveTime =
+    selected[0]?.start || (times.includes(preferredTime) ? preferredTime : place?.start) || '';
+  const away = items.find((i) => i.kind === 'session' && within(serveTime, i));
+  const mealValid =
+    !!place &&
+    selected.every(
+      (i) =>
+        i.start === serveTime &&
+        i.parent_group === (place.group_key || place.service_id) &&
+        within(i.start, place),
+    );
+  useEffect(() => {
+    if (!mealValid && selected.length) setOpen(true);
+  }, [mealValid, selected.length]);
+  const setTime = (time: string) => {
+    setPreferredTime(time);
+    onChange(
+      items.map((i) =>
+        food.some((s) => s.id === i.service_id)
+          ? { ...i, start: time, parent_group: place.group_key || place.service_id }
+          : i,
+      ),
+    );
+  };
+  const setQuantity = (s: Service, quantity: number) => {
+    const previous = selected.find((i) => i.service_id === s.id);
+    onChange([
+      ...items.filter((i) => i.service_id !== s.id),
+      ...(quantity > 0
+        ? [
+            {
+              ...previous,
+              service_id: s.id,
+              name: s.name,
+              kind: 'extra',
+              quantity,
+              price: previous?.price ?? s.price,
+              start:
+                serveTime && place && within(serveTime, place) ? serveTime : (place?.start ?? ''),
+              parent_group: place?.group_key || place?.service_id || '',
+              participants: 1,
+              duration: 0,
+            },
+          ]
+        : []),
+    ]);
+  };
+  if (!food.length) return null;
+  return (
+    <section className="meals-section">
+      <div className="addon-heading">
+        <div>
+          <span className="small-label">ЗА БАЖАННЯМ</span>
+          <h2>
+            <UtensilsCrossed size={23} />
+            {game ? 'Їжа й напої під час гри' : 'Частування'}
+          </h2>
+          <p>
+            {game
+              ? 'Подамо до вашої доріжки або в зону більярду. Столик у кафе бронювати не потрібно.'
+              : place?.service_id === 'table'
+                ? 'Можна замовити зараз або обрати страви вже у кафе.'
+                : 'Столи вже є у вашій кімнаті. Додайте страви до спільного рахунку.'}
+          </p>
+        </div>
+        {!alwaysOpen && (
+          <button
+            className={open ? 'outline-button' : 'button secondary'}
+            onClick={() => setOpen(!open)}
+          >
+            {open ? 'Згорнути меню' : 'Переглянути меню'}
+            {open ? <Minus size={17} /> : <Plus size={17} />}
+          </button>
+        )}
+      </div>
+      {open &&
+        (!place ? (
+          <div className="field-message">
+            Спочатку оберіть кімнату або столики, щоб ми знали, куди й коли подати страви.
+          </div>
+        ) : (
+          <>
+            {game && stops.length === 1 && (
+              <p className="hours-note">
+                {deliveryLabel(place.service_id)} · {place.start}–{place.end}
+              </p>
+            )}
+            {game && stops.length > 1 && (
+              <div className="delivery-options" role="group" aria-label="Куди подати">
+                {stops.map((p) => (
+                  <button
+                    key={p.service_id}
+                    aria-pressed={place === p && mealValid}
+                    onClick={() => changePlace(p)}
+                  >
+                    {deliveryLabel(p.service_id)}
+                    <small>
+                      {p.start}–{p.end}
+                    </small>
+                  </button>
+                ))}
+              </div>
+            )}
+            <label className="serve-time">
+              <span>
+                <Clock3 size={16} />
+                Коли подати частування?
+              </span>
+              <select
+                value={times.includes(serveTime) ? serveTime : ''}
+                onChange={(e) => setTime(e.target.value)}
+              >
+                <option value="" disabled>
+                  Оберіть час у межах бронювання
+                </option>
+                {times.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {away && mealValid && (
+              <p className="hours-note" role="status">
+                О {serveTime} діти будуть на загальному сеансі «{away.name}». Для спільного
+                частування виберіть інший час.
+              </p>
+            )}
+            {selected.length > 0 && !mealValid && (
+              <div className="field-message error-message">
+                Місце або час змінилися.{' '}
+                <button className="link-button" onClick={() => setTime(place.start)}>
+                  Подати о {place.start} · {deliveryLabel(place.service_id)}
+                </button>
+              </div>
+            )}
+            <div className="meal-list">
+              {food.map((s) => {
+                const quantity = selected.find((i) => i.service_id === s.id)?.quantity ?? 0;
+                return (
+                  <article className={'meal-item ' + (quantity ? 'in-order' : '')} key={s.id}>
+                    <img src={s.image} alt={s.name} loading="lazy" />
+                    <div>
+                      <h3>{s.name}</h3>
+                      <p>{s.description}</p>
+                      <strong>
+                        {money(selected.find((i) => i.service_id === s.id)?.price ?? s.price)}
+                      </strong>
+                    </div>
+                    <Quantity
+                      label={'Кількість: ' + s.name}
+                      value={quantity}
+                      onChange={(n) => setQuantity(s, n)}
+                    />
+                  </article>
+                );
+              })}
+            </div>
+            {selected.length > 0 && (
+              <button
+                className="text-link subtle"
+                onClick={() =>
+                  onChange(items.filter((i) => !food.some((s) => s.id === i.service_id)))
+                }
+              >
+                Прибрати всі страви
+              </button>
+            )}
+          </>
+        ))}
+    </section>
+  );
+}
+
+export function CelebrationExtras({
+  services,
+  items,
+  children,
+  onChange,
+}: {
+  services: Service[];
+  items: Item[];
+  children: number;
+  onChange: (items: Item[]) => void;
+}) {
+  const facepaint = items.find((i) => i.service_id === 'facepaint');
+  const changeQuantity = (service: Service, quantity: number) => {
+    const previous = items.find((i) => i.service_id === service.id);
+    onChange([
+      ...items.filter((i) => i.service_id !== service.id),
+      ...(quantity > 0
+        ? [
+            {
+              ...previous,
+              service_id: service.id,
+              name: service.name,
+              kind: 'extra',
+              quantity,
+              price: previous?.price ?? service.price,
+              start: '',
+              duration: 0,
+              participants: service.id === 'facepaint' ? quantity : 1,
+            },
+          ]
+        : []),
+    ]);
+  };
+  return (
+    <section className="celebration-details">
+      <h3>Маленькі деталі свята</h3>
+      <div className="decor-options">
+        {services
+          .filter((s) => s.kind === 'extra' && s.category !== 'food')
+          .map((s) => {
+            const old = items.find((i) => i.service_id === s.id);
+            return (
+              <button
+                key={s.id}
+                className={old ? 'selected' : ''}
+                aria-pressed={!!old}
+                disabled={s.id === 'facepaint' && children === 0 && !old}
+                onClick={() => changeQuantity(s, old ? 0 : s.id === 'facepaint' ? children : 1)}
+              >
+                <span className="decor-check">
+                  {old ? <Check size={15} /> : <Plus size={15} />}
+                </span>
+                <span>
+                  <strong>{s.name}</strong>
+                  <small>
+                    {money(old?.price ?? s.price)}
+                    {s.id === 'facepaint' && ' / дитина'}
+                  </small>
+                  {s.id === 'facepaint' && !children && (
+                    <small>Вкажіть дітей на першому кроці.</small>
+                  )}
+                </span>
+              </button>
+            );
+          })}
+      </div>
+      {facepaint && children > 0 && (
+        <div className="facepaint-quantity">
+          <div>
+            <strong>Для скількох дітей потрібен аквагрим?</strong>
+            <small>
+              {facepaint.quantity} × {money(facepaint.price ?? 0)} ={' '}
+              <b>{money((facepaint.price ?? 0) * facepaint.quantity)}</b>
+            </small>
+          </div>
+          <Quantity
+            min={1}
+            max={children}
+            label="Дітей на аквагрим"
+            value={facepaint.quantity}
+            onChange={(quantity) =>
+              onChange(
+                items.map((i) =>
+                  i === facepaint ? { ...i, quantity, participants: quantity } : i,
+                ),
+              )
+            }
+          />
+        </div>
+      )}
+    </section>
+  );
+}

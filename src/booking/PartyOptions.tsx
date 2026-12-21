@@ -1,0 +1,559 @@
+import { useApp } from '../context';
+import { useEffect, useRef, useState } from 'react';
+import { api, money, type Item, type Service } from '../lib';
+import {
+  type Draft,
+  type Choice,
+  privateIds,
+  programmeIds,
+  overlapsProgramme,
+  countFreeTime,
+} from './model';
+import { Ticket, PartyPopper, Check, Pencil, Trash2, Plus } from 'lucide-react';
+import Meals, { CelebrationExtras, Quantity } from './Meals';
+import ResourcePicker from './ResourcePicker';
+
+type Props = {
+  draft: Draft;
+  editId: number;
+  primary: Item[];
+  initialProgramme?: string;
+  onEditing: (active: boolean) => void;
+  replaceGroup: (ids: string[], items: Item[]) => void;
+  setItems: (items: Item[]) => void;
+};
+
+type Editor = {
+  mode: 'private' | 'public';
+  original?: Item;
+  selection?: Item;
+  serviceId?: string;
+  count: number;
+};
+
+type Schedule = {
+  choices: Choice[];
+  schedule: { start: string; end: string; remaining: number; reason: string }[];
+};
+
+function SessionOptions({
+  date,
+  editId,
+  children,
+  room,
+  busy,
+  selected,
+  original,
+  onSelect,
+  setValid,
+}: {
+  date: string;
+  editId: number;
+  children: number;
+  room: Item;
+  busy: Item[];
+  selected?: Item;
+  original?: Item;
+  onSelect: (i: Item) => void;
+  setValid: (valid: boolean) => void;
+}) {
+  const { services } = useApp();
+  const [schedule, setSchedule] = useState<Record<string, Schedule>>({});
+  const [error, setError] = useState('');
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setSchedule({});
+    setError('');
+    Promise.all(
+      services
+        .filter((s) => s.kind === 'session')
+        .map(async (s) => {
+          const params = new URLSearchParams({
+            service_id: s.id,
+            date,
+            guests: String(children),
+            quantity: String(children),
+            exclude: String(editId),
+            item_id: String(original?.service_id === s.id ? (original.id ?? 0) : 0),
+          });
+          return [s.id, await api<Schedule>('/availability?' + params)] as const;
+        }),
+    )
+      .then((entries) => {
+        if (active) setSchedule(Object.fromEntries(entries));
+      })
+      .catch((e) => {
+        if (active) setError(e.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [date, children, services, editId, original, retry]);
+  const matching = (c: Choice) =>
+    selected?.session_id === c.session_id &&
+    selected?.start === c.start &&
+    selected.end === c.end &&
+    selected.quantity === children;
+  const valid =
+    !!selected &&
+    !!schedule[selected.service_id]?.choices.some(
+      (c) =>
+        matching(c) &&
+        c.start >= room.start &&
+        c.end <= (room.end ?? '') &&
+        !overlapsProgramme(c, busy),
+    );
+  useEffect(() => setValid(valid), [valid, setValid]);
+  if (error)
+    return (
+      <p role="alert">
+        {error}{' '}
+        <button className="link-button" onClick={() => setRetry((n) => n + 1)}>
+          Повторити
+        </button>
+      </p>
+    );
+  return (
+    <>
+      {services
+        .filter((s) => s.kind === 'session')
+        .map((s) => {
+          const result = schedule[s.id];
+          const previous = original?.service_id === s.id ? original : undefined;
+          const rate = previous?.price ?? s.price;
+          return (
+            <div className="event-row" key={s.id}>
+              <div className="event-header">
+                <strong>{s.name}</strong>
+                <b>{money(rate * children)}</b>
+              </div>
+              <p>
+                {previous?.duration ?? s.duration} хв · {money(rate)} × {children} · за розкладом
+                комплексу
+              </p>
+              {!result ? (
+                <p role="status">Перевіряємо сеанси…</p>
+              ) : (
+                <div className="event-times">
+                  {result.schedule.map((t) => {
+                    const c = result.choices.find((i) => i.start === t.start && i.end === t.end);
+                    const reason =
+                      t.start < room.start || t.end > (room.end ?? '')
+                        ? 'Поза часом свята'
+                        : overlapsProgramme(t, busy)
+                          ? 'Уже є розвага'
+                          : t.reason || (!c ? 'Недоступно' : '');
+                    const active = !!c && valid && matching(c);
+                    return (
+                      <button
+                        key={t.start}
+                        disabled={!!reason}
+                        aria-pressed={active}
+                        aria-label={s.name + ' ' + t.start}
+                        onClick={() => {
+                          if (c)
+                            onSelect({
+                              ...c,
+                              id: previous?.id,
+                              kind: s.kind,
+                              name: s.name,
+                              quantity: children,
+                              participants: children,
+                              price: rate,
+                              group_key: s.id,
+                            });
+                        }}
+                      >
+                        <strong>
+                          {t.start}–{t.end}
+                        </strong>
+                        <small>
+                          {active ? 'Обрано' : reason || 'Вільних місць — ' + t.remaining}
+                        </small>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })}
+    </>
+  );
+}
+
+export default function PartyOptions({
+  draft,
+  editId,
+  primary,
+  initialProgramme,
+  onEditing,
+  replaceGroup,
+  setItems,
+}: Props) {
+  const { services, settings } = useApp();
+  const room = primary[0];
+  const park = services.find((s) => s.id === 'kids');
+  const parkTicket = draft.items.find((i) => i.service_id === 'kids');
+  const [parkRemaining, setParkRemaining] = useState<number>();
+  useEffect(() => {
+    if (!park || !draft.children) return;
+    let live = true;
+    api<{ remaining: number }>(
+      '/availability?' +
+        new URLSearchParams({ service_id: 'kids', date: draft.date, exclude: String(editId) }),
+    )
+      .then((result) => {
+        if (live) setParkRemaining(result.remaining);
+      })
+      .catch(() => {
+        if (live) setParkRemaining(undefined);
+      });
+    return () => {
+      live = false;
+    };
+  }, [park, draft.date, draft.children, editId]);
+
+  const parkLimit = Math.min(draft.children, parkRemaining ?? draft.children);
+  const events = draft.items
+    .filter((i) => programmeIds.includes(i.service_id))
+    .sort((a, b) => a.start.localeCompare(b.start));
+  const privateOptions = privateIds.flatMap((id) => services.filter((s) => s.id === id));
+  const canInvite = privateOptions.length > 0;
+  const canVisit = services.some((s) => s.kind === 'session');
+  const [editor, setEditor] = useState<Editor | null>(() =>
+    draft.children &&
+    initialProgramme &&
+    privateOptions.some((s) => s.id === initialProgramme) &&
+    !events.some((i) => i.service_id === initialProgramme)
+      ? { mode: 'private', serviceId: initialProgramme, count: draft.children }
+      : null,
+  );
+  const [valid, setValid] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const editorPanel = useRef<HTMLDivElement>(null);
+  const editing = !!editor;
+  useEffect(() => onEditing(editing), [editing, onEditing]);
+  const original = editor?.original;
+  const busy = events.filter((i) => i !== original);
+  const current = privateOptions.find((s) => s.id === editor?.serviceId);
+  const selected = editor?.selection;
+  const children = editor?.count ?? draft.children;
+  const availableMinutes = countFreeTime(room, busy);
+  const focusAfterChange = (target: 'editor' | 'plan') =>
+    requestAnimationFrame(() => {
+      const element = target === 'editor' ? editorPanel.current : heading.current;
+      element?.focus({ preventScroll: true });
+      element?.scrollIntoView({ block: 'nearest' });
+    });
+  function startEdit(mode: Editor['mode'], item?: Item) {
+    setValid(false);
+    setEditor({
+      mode,
+      original: item,
+      selection: item,
+      serviceId: item?.service_id,
+      count: item?.participants ?? item?.quantity ?? draft.children,
+    });
+    focusAfterChange('editor');
+  }
+  function close() {
+    setEditor(null);
+    setValid(false);
+    focusAfterChange('plan');
+  }
+  function save() {
+    if (!valid || !selected) return;
+    setItems(
+      original
+        ? draft.items.map((i) => (i === original ? selected : i))
+        : [...draft.items, selected],
+    );
+    close();
+  }
+  function selectService(s: Service) {
+    if (!editor || editor.serviceId === s.id) return;
+    setValid(false);
+    const previous = original?.service_id === s.id ? original : undefined;
+    setEditor({
+      ...editor,
+      serviceId: s.id,
+      selection: previous ? { ...previous, participants: children } : undefined,
+    });
+  }
+  return (
+    <>
+      <section className="programme-section">
+        <h2 ref={heading} tabIndex={-1}>
+          Розклад свята
+        </h2>
+        <p>
+          Кімната ваша з {room?.start} до {room?.end}. Додайте кілька розваг на різний час або
+          святкуйте самостійно.
+        </p>
+        {!!events.length && (
+          <ol className="party-agenda" aria-label="Обрані розваги">
+            {events.map((item) => {
+              const outside = item.start < room.start || (item.end ?? '') > (room.end ?? '');
+              const isSession = item.kind === 'session';
+              const name = item.name + ' о ' + item.start;
+              return (
+                <li
+                  key={item.start + item.service_id}
+                  className={original === item ? 'is-editing' : ''}
+                >
+                  <strong className="agenda-time">
+                    {item.start}–{item.end}
+                  </strong>
+                  <div className="agenda-details">
+                    <strong>{item.name}</strong>
+                    <small>
+                      {isSession ? 'З іншими гостями' : 'У вашій кімнаті'}
+                      {item.resource_name ? ' · ' + item.resource_name : ''} · Дітей —{' '}
+                      {item.participants ?? item.quantity}
+                    </small>
+                    {outside && (
+                      <small role="alert">
+                        Поза часом оренди. Змініть час або приберіть розвагу.
+                      </small>
+                    )}
+                  </div>
+                  <b>{money((item.price ?? 0) * item.quantity)}</b>
+                  <div className="agenda-actions">
+                    <button
+                      className="icon-btn"
+                      disabled={editing}
+                      aria-label={'Змінити ' + name}
+                      title="Змінити"
+                      onClick={() => startEdit(isSession ? 'public' : 'private', item)}
+                    >
+                      <Pencil size={17} />
+                    </button>
+                    <button
+                      className="icon-btn"
+                      disabled={editing}
+                      aria-label={'Прибрати ' + name}
+                      title="Прибрати"
+                      onClick={() => setItems(draft.items.filter((i) => i !== item))}
+                    >
+                      <Trash2 size={17} />
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+        {!draft.children ? (
+          <p className="hours-note">Щоб додати розваги, вкажіть дітей на першому кроці.</p>
+        ) : editor ? (
+          <div className="event-editor" ref={editorPanel} tabIndex={-1}>
+            <div className="editor-heading">
+              <h3>{editor.mode === 'private' ? 'У вашій кімнаті' : 'З іншими гостями'}</h3>
+              <button className="link-button" onClick={close}>
+                Скасувати
+              </button>
+            </div>
+            <div className="guest-field">
+              <div>
+                <h3>Скільки дітей візьмуть участь?</h3>
+                <p>
+                  {editor.mode === 'private'
+                    ? 'Ведучий прийде до вас у вибраний час. Ціна за всю групу.'
+                    : 'Діти підуть на сеанс разом з іншими відвідувачами. На кожну дитину потрібен квиток.'}
+                </p>
+              </div>
+              <Quantity
+                min={1}
+                max={draft.children}
+                label="Дітей у програмі"
+                value={children}
+                onChange={(n) => {
+                  if (n === children) return;
+                  setValid(false);
+                  setEditor({
+                    ...editor,
+                    count: n,
+                    selection: selected
+                      ? { ...selected, participants: n, quantity: editor.mode === 'public' ? n : 1 }
+                      : undefined,
+                  });
+                }}
+              />
+            </div>
+            {editor.mode === 'private' ? (
+              <>
+                <div className="private-list" role="group" aria-label="Програма в кімнаті">
+                  {privateOptions.map((s) => {
+                    const duration =
+                      original?.service_id === s.id
+                        ? (original.duration ?? s.duration)
+                        : s.duration;
+                    const limit = s.max_group_capacity ?? s.capacity;
+                    const issue = !limit
+                      ? 'Немає ведучих'
+                      : availableMinutes < duration
+                        ? 'Замало часу в кімнаті'
+                        : limit < children
+                          ? 'Зменште кількість учасників'
+                          : '';
+                    return (
+                      <button
+                        key={s.id}
+                        aria-label={s.name}
+                        aria-pressed={s.id === editor.serviceId}
+                        disabled={!!issue}
+                        onClick={() => {
+                          selectService(s);
+                        }}
+                      >
+                        <img src={s.image} alt="" />
+                        <span>
+                          <strong>{s.name}</strong>
+                          <small>
+                            {duration} хв · до {limit} дітей
+                          </small>
+                          {issue && <small className="format-error">{issue}</small>}
+                        </span>
+                        <b>
+                          {money(
+                            original?.service_id === s.id ? (original.price ?? s.price) : s.price,
+                          )}
+                        </b>
+                        <span className="format-check">
+                          {s.id === editor.serviceId && <Check size={14} />}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {current && (
+                  <ResourcePicker
+                    key={current.id}
+                    service={current}
+                    date={draft.date}
+                    participants={children}
+                    excludeId={editId}
+                    selected={selected?.service_id === current.id ? [selected] : []}
+                    window={room?.end ? { start: room.start, end: room.end } : undefined}
+                    busyTimes={busy}
+                    onSelect={(items) => setEditor({ ...editor, selection: items[0] })}
+                    onValidity={setValid}
+                    compact
+                  />
+                )}
+              </>
+            ) : (
+              <SessionOptions
+                date={draft.date}
+                editId={editId}
+                children={children}
+                room={room}
+                busy={busy}
+                selected={selected}
+                original={original}
+                onSelect={(item) => setEditor({ ...editor, selection: item })}
+                setValid={setValid}
+              />
+            )}
+            <div className="event-controls">
+              <button className="outline-button" onClick={close}>
+                Скасувати
+              </button>
+              <button className="button" disabled={!selected || !valid} onClick={save}>
+                {original ? <Check size={18} /> : <Plus size={18} />}
+                {original ? 'Зберегти зміни' : 'Додати до розкладу'}
+              </button>
+            </div>
+          </div>
+        ) : services.some((s) => programmeIds.includes(s.id) && s.duration <= availableMinutes) ? (
+          <div className="format-switch" role="group" aria-label="Додати розвагу">
+            {canInvite && (
+              <button onClick={() => startEdit('private')}>
+                <PartyPopper size={23} />
+                <strong>Запросити ведучого в кімнату</strong>
+                <small>
+                  Аніматор, шоу або майстер-клас тільки для вашої компанії. Ви обираєте час і
+                  платите за всю групу.
+                </small>
+              </button>
+            )}
+            {canVisit && (
+              <button onClick={() => startEdit('public')}>
+                <Ticket size={23} />
+                <strong>Піти на спільний сеанс</strong>
+                <small>
+                  Діти йдуть на шоу чи майстер-клас з іншими гостями за розкладом комплексу. Квиток
+                  на кожну дитину.
+                </small>
+              </button>
+            )}
+          </div>
+        ) : (
+          <p className="hours-note">
+            {canInvite || canVisit
+              ? 'Ще одна розвага не вміститься. Змініть розклад або подовжте оренду кімнати.'
+              : 'Зараз немає доступних розваг.'}
+          </p>
+        )}
+      </section>
+      {park && !!draft.children && (
+        <div className="park-addon">
+          <div>
+            <h3>Додати вхід до дитячого парку?</h3>
+            <p>
+              {money(parkTicket?.price ?? park.price)} за дитину · з {room?.start} до{' '}
+              {settings.closes}
+              {parkRemaining !== undefined && ' · залишилось ' + parkRemaining + ' квитків'}
+            </p>
+            {parkTicket && (
+              <Quantity
+                min={1}
+                max={Math.max(1, parkLimit)}
+                label="Квитків до парку"
+                value={parkTicket.quantity}
+                onChange={(n) =>
+                  replaceGroup(['kids'], [{ ...parkTicket, quantity: n, participants: n }])
+                }
+              />
+            )}
+          </div>
+          <button
+            className={parkTicket ? 'outline-button' : 'button secondary'}
+            disabled={!parkLimit && !parkTicket}
+            onClick={() =>
+              replaceGroup(
+                ['kids'],
+                parkTicket
+                  ? []
+                  : [
+                      {
+                        service_id: 'kids',
+                        kind: 'daily',
+                        name: park.name,
+                        quantity: parkLimit,
+                        participants: parkLimit,
+                        start: room.start,
+                        end: settings.closes,
+                        price: park.price,
+                        group_key: park.id,
+                      },
+                    ],
+              )
+            }
+          >
+            {parkTicket ? 'Прибрати квитки' : parkLimit ? 'Додати квитки' : 'Немає квитків'}
+          </button>
+        </div>
+      )}
+      <Meals services={services} items={draft.items} places={primary} onChange={setItems} />
+      <CelebrationExtras
+        services={services}
+        items={draft.items}
+        children={draft.children}
+        onChange={setItems}
+      />
+    </>
+  );
+}

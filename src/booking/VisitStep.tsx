@@ -1,0 +1,268 @@
+import { Check, ShieldCheck } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { useApp } from '../context';
+import { countLabel, type Service, today, tomorrow, dateLabel, futureDate, money } from '../lib';
+import { type Draft, type Flow, programmeIds, durationLabel, gameLengths } from './model';
+import { Quantity } from './Meals';
+function DateField({ value, onChange }: { value: string; onChange: (date: string) => void }) {
+  return (
+    <div className="visit-date">
+      <label>
+        Дата візиту
+        <input
+          type="date"
+          min={today()}
+          max={futureDate(180)}
+          value={value}
+          required
+          onChange={(e) => onChange(e.target.value)}
+        />
+      </label>
+      <div className="quick-dates">
+        <button className={value === today() ? 'selected' : ''} onClick={() => onChange(today())}>
+          Сьогодні
+        </button>
+        <button
+          className={value === tomorrow() ? 'selected' : ''}
+          onClick={() => onChange(tomorrow())}
+        >
+          Завтра
+        </button>
+        <span>{value && dateLabel(value)}</span>
+      </div>
+    </div>
+  );
+}
+
+type Props = {
+  draft: Draft;
+  setDraft: React.Dispatch<React.SetStateAction<Draft>>;
+  flow: Flow;
+  service?: Service;
+};
+export default function VisitStep({ draft, setDraft, flow, service }: Props) {
+  const { services, settings } = useApp();
+  const limit = service?.max_group_capacity ?? 0;
+  const isSports = flow === 'bowling' || flow === 'billiards';
+  const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
+  function partyItems(d: Draft, children: number) {
+    if (flow !== 'party' || children === d.children) return d.items;
+    if (children === 0)
+      return d.items.filter((i) => !['kids', 'facepaint', ...programmeIds].includes(i.service_id));
+    return d.items.map((i) => {
+      if (i.service_id === 'facepaint') {
+        const count = Math.min(children, i.quantity);
+        return { ...i, quantity: count, participants: count };
+      }
+      if (i.service_id === 'kids') {
+        const count = i.quantity === d.children ? children : Math.min(children, i.quantity);
+        return { ...i, quantity: count, participants: count };
+      }
+      if (programmeIds.includes(i.service_id)) {
+        const count = Math.min(children, i.participants ?? i.quantity);
+        return { ...i, participants: count, quantity: i.kind === 'session' ? count : i.quantity };
+      }
+      return i;
+    });
+  }
+  const updateGuests = (n: number) =>
+    setDraft((d) => ({
+      ...d,
+      guests: n,
+      participants: d.participants === d.guests ? n : Math.min(d.participants, n),
+      children: Math.min(d.children, n),
+      tickets:
+        flow === 'tickets' && d.service_id !== 'kids' && d.tickets === d.guests
+          ? n
+          : Math.min(d.tickets, n),
+      items: partyItems(d, Math.min(d.children, n)),
+    }));
+
+  return (
+    <div className="wizard-section">
+      <DateField value={draft.date} onChange={(date) => set({ date })} />
+      <p className="hours-note">
+        Графік комплексу {settings.opens}–{settings.closes} · час за Києвом
+      </p>
+      {flow === 'cafe' && (
+        <p className={draft.guests > limit ? 'field-message error-message' : 'hours-note'}>
+          За сумісними столиками разом помістяться до {limit} гостей.
+        </p>
+      )}
+      {flow === 'tickets' && (
+        <div className="ticket-options">
+          {services
+            .filter((s) => ['daily', 'session'].includes(s.kind))
+            .map((s) => (
+              <button
+                className={service?.id === s.id ? 'selected' : ''}
+                key={s.id}
+                onClick={() => {
+                  if (s.id !== service?.id)
+                    set({
+                      service_id: s.id,
+                      children: s.id === 'kids' ? draft.tickets : 0,
+                      items: [],
+                    });
+                }}
+                aria-pressed={service?.id === s.id}
+              >
+                <img src={s.image} alt="" />
+                <div>
+                  <strong>{s.name}</strong>
+                  <span>{money(s.price)} / квиток</span>
+                  <small>
+                    {s.kind === 'daily'
+                      ? 'Вхід до парку на день'
+                      : `${s.duration} хв · сеанси за розкладом`}
+                  </small>
+                </div>
+                <span className="option-check">{service?.id === s.id && <Check size={16} />}</span>
+              </button>
+            ))}
+        </div>
+      )}
+      <div className="guest-field">
+        <div>
+          <h3>{flow === 'tickets' ? 'Скільки вас загалом?' : 'Скільки буде гостей?'}</h3>
+          <p>
+            {flow === 'party'
+              ? 'Діти й дорослі разом. Кімната має вмістити всіх.'
+              : flow === 'tickets'
+                ? 'Відвідувачі разом із супроводом. Квитки обираються окремо.'
+                : flow === 'cafe'
+                  ? 'Підберемо місця для всіх. За потреби об’єднаємо сумісні столики.'
+                  : limit
+                    ? 'Гравців і глядачів разом. Одночасно грають до ' + limit + ' осіб.'
+                    : 'Зараз немає доступних ресурсів для гри.'}
+          </p>
+        </div>
+        <Quantity
+          min={1}
+          max={120}
+          label="Гостей загалом"
+          value={draft.guests}
+          onChange={updateGuests}
+        />
+      </div>
+      {flow === 'party' && (
+        <p className="hours-note">
+          Найбільша кімната вміщує до{' '}
+          {Math.max(
+            0,
+            ...services
+              .filter((s) => s.category === 'rooms')
+              .map((s) => s.max_group_capacity ?? s.capacity),
+          )}{' '}
+          гостей.
+        </p>
+      )}
+      {flow === 'party' && (
+        <div className="guest-field">
+          <div>
+            <h3>Скільки серед них дітей?</h3>
+            <p>
+              {countLabel(draft.guests - draft.children, 'adults')} ·{' '}
+              {countLabel(draft.children, 'children')}
+            </p>
+          </div>
+          <Quantity
+            label="Кількість дітей"
+            max={draft.guests}
+            value={draft.children}
+            onChange={(children) =>
+              setDraft((d) => ({
+                ...d,
+                children,
+                items: partyItems(d, children),
+              }))
+            }
+          />
+        </div>
+      )}
+      {isSports && (
+        <>
+          <div className="guest-field">
+            <div>
+              <h3>Скільки людей гратимуть?</h3>
+              <p>
+                За кількістю гравців підберемо {flow === 'bowling' ? 'доріжки' : 'більярдні столи'}.
+              </p>
+            </div>
+            <Quantity
+              label="Учасників гри"
+              min={1}
+              max={draft.guests}
+              value={draft.participants}
+              onChange={(participants) => set({ participants })}
+            />
+          </div>
+          {draft.participants > limit && (
+            <div role="alert" className="field-message error-message">
+              Забагато гравців для одночасної гри.{' '}
+              {limit > 0 && (
+                <button className="link-button" onClick={() => set({ participants: limit })}>
+                  Гратимуть {limit}, решта — глядачі
+                </button>
+              )}
+            </div>
+          )}
+          <fieldset className="duration-field">
+            <legend>На скільки часу?</legend>
+            <div className="duration-options">
+              {gameLengths.map((n) => (
+                <button
+                  key={n}
+                  className={draft.duration === n ? 'selected' : ''}
+                  aria-pressed={draft.duration === n}
+                  onClick={() => set({ duration: n })}
+                >
+                  {durationLabel(n)}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        </>
+      )}
+      {flow === 'tickets' && (
+        <div className="guest-field">
+          <div>
+            <h3>
+              {draft.service_id === 'kids'
+                ? 'Скільки дитячих квитків?'
+                : 'Скільки квитків на подію?'}
+            </h3>
+            <p>
+              {draft.service_id === 'kids'
+                ? 'Квитки потрібні дітям. Дорослий супровід рахується окремо в загальній компанії.'
+                : 'Один квиток — одне місце на сеансі.'}
+            </p>
+          </div>
+          <Quantity
+            min={1}
+            max={draft.guests}
+            label="Кількість квитків"
+            value={draft.tickets}
+            onChange={(tickets) =>
+              set({ tickets, children: draft.service_id === 'kids' ? tickets : 0 })
+            }
+          />
+        </div>
+      )}
+      {flow === 'tickets' &&
+        service?.kind === 'session' &&
+        services.some((s) => s.id === 'private-' + service.id) && (
+          <p className="hours-note">
+            Потрібен власний час і ведучий?{' '}
+            <Link className="link-button" to={'/book/party?add=private-' + service.id}>
+              Замовити програму в кімнаті
+            </Link>
+          </p>
+        )}
+      <div className="quiet-note">
+        <ShieldCheck size={18} />
+        <span>Бронювання без передоплати. Спочатку заявку підтверджує адміністратор.</span>
+      </div>
+    </div>
+  );
+}

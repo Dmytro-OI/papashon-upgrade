@@ -1,0 +1,1087 @@
+@font-face {
+  font-family: Vaccine;
+  src: url('/fonts/Vaccine-Regular.woff') format('woff');
+  font-display: swap;
+}
+@font-face {
+  font-family: Vaccine;
+  src: url('/fonts/Vaccine-Bold.woff') format('woff');
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: Holiday;
+  src: url('/fonts/DR_GH.woff2') format('woff2');
+  font-display: swap;
+}
+:root {
+  --sky: linear-gradient(135deg, #a48ad4, #8cb8e8, #b5d8f0, #f2c1d8, #fad4b0);
+  --candy: linear-gradient(135deg, #a48ad4, #8cb8e8, #99c3df, #e8acc8, #e6ba90);
+  --berry: #b61f34;
+  --plum: #65103d;
+}
+body {
+  background: white;
+}
+.masthead {
+  background: var(--sky);
+  color: white;
+  position: relative;
+  z-index: 12;
+  font-family: Arial, sans-serif;
+}
+.mast-row,
+.location-row {
+  max-width: 1350px;
+  margin: auto;
+  display: flex;
+  align-items: center;
+  gap: clamp(10px, 1.3vw, 24px);
+  padding: 0 24px;
+}
+.mast-row {
+  min-height: 92px;
+}
+.wordmark {
+  width: 245px;
+  max-width: 19vw;
+}
+.mast-row > a:first-child {
+  flex: none;
+}
+.mast-row nav,
+.venue-phone,
+.socials,
+.profile-link,
+.location-row > a,
+.event-button,
+.menu-toggle,
+.sign-out,
+.socials a {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.mast-row nav {
+  gap: 1.25vw;
+  margin: auto;
+  font-size: 15px;
+  font-weight: 600;
+}
+.mast-row nav a,
+.mast-row .venue-phone,
+.profile-link,
+.location-row a,
+.short-link {
+  text-shadow: 0 1px 4px #352365ad;
+}
+.mast-row nav a:hover,
+.mast-row .profile-link:hover,
+.venue-footer a:hover,
+.location-row a:hover {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.socials a,
+.sign-out,
+.menu-toggle,
+.park-film button,
+.photo-view button,
+.venue-menu button {
+  background: none;
+  justify-content: center;
+  border: 0;
+  color: inherit;
+  padding: 0;
+}
+.socials a {
+  border: 2px solid;
+  border-radius: 50%;
+  width: 31px;
+  height: 31px;
+}
+.venue-phone,
+.profile-link,
+.location-row a,
+.short-link {
+  font-size: 16px;
+  font-weight: bold;
+  white-space: nowrap;
+}
+.profile-link span {
+  max-width: 100px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mast-row .profile-link,
+.mast-row .sign-out {
+  min-height: 42px;
+}
+.location-row {
+  padding: 3px 42px 24px;
+}
+.location-row a {
+  font-size: 18px;
+}
+.event-button {
+  background: linear-gradient(135deg, #8663c1, #638dcc, #7298ca, #ce80aa, #d99668);
+  border-radius: 50px;
+  font:
+    700 15px Arial,
+    sans-serif;
+  color: white;
+  justify-content: center;
+  text-align: center;
+  padding: 18px 24px;
+  box-shadow:
+    0 5px 12px #68456d26,
+    inset 0 0 0 1px #ffffff75;
+  text-shadow: 0 1px 4px #40274a9c;
+  transition:
+    filter 0.2s,
+    transform 0.2s;
+  width: fit-content;
+}
+.event-button:hover {
+  filter: saturate(1.4);
+  transform: translateY(-2px);
+}
+.menu-toggle {
+  border: 2px solid;
+  border-radius: 50%;
+  width: 46px;
+  height: 46px;
+  flex: none;
+}
+.short .mast-row {
+  min-height: 76px;
+}
+.short .wordmark {
+  width: 200px;
+}
+.short .short-link {
+  margin-right: auto;
+}
+.venue-menu {
+  margin: 0 0 0 auto;
+  width: min(370px, 100%);
+  height: 100dvh;
+  max-height: none;
+  border: 0;
+  padding: 0;
+  color: white;
+  background: var(--plum);
+}
+dialog::backdrop {
+  background: #2d143986;
+}
+body:has(dialog[open]) {
+  overflow: hidden;
+}
+.venue-menu nav {
+  padding: 24px 30px;
+  display: grid;
+  gap: 0;
+  font:
+    bold 20px Vaccine,
+    sans-serif;
+}
+.venue-menu nav > a {
+  border-bottom: 1px solid #ffffff42;
+  padding: 15px 0;
+  text-shadow: none;
+}
+.venue-menu button {
+  justify-self: end;
+  padding: 8px;
+}
+.venue-menu .socials {
+  margin-top: 20px;
+}
+.park-film {
+  position: relative;
+  isolation: isolate;
+  background: #eef4ff;
+}
+@media (min-width: 761px) {
+  .park-film:after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(
+      transparent 10%,
+      #1b103943 35%,
+      #170b315e 50%,
+      #1b103943 65%,
+      transparent 90%
+    );
+  }
+}
+.park-film video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 40/13;
+  object-fit: cover;
+}
+.park-film h1,
+.park-section h2 {
+  color: var(--berry);
+  background: var(--candy);
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.park-film h1 {
+  position: absolute;
+  text-align: center;
+  inset: 50% 0 auto;
+  transform: translateY(-50%);
+  font:
+    700 4.45vw/1.15 Vaccine,
+    Georgia,
+    serif;
+  margin: 0;
+  z-index: 1;
+  filter: drop-shadow(0 2px 4px #170932cc);
+  letter-spacing: -0.025em;
+}
+.park-film button {
+  position: absolute;
+  z-index: 2;
+  bottom: 15px;
+  left: 21px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #29233d72;
+  color: white;
+  display: grid;
+  place-items: center;
+}
+.section-nav {
+  position: fixed;
+  top: 0;
+  width: 100%;
+  background: #b61f34f5;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 3vw;
+  z-index: 10;
+  color: white;
+  padding: 17px 18px;
+  font:
+    700 16px Vaccine,
+    Arial;
+  transform: translateY(-105%);
+  visibility: hidden;
+  transition: transform 0.22s;
+}
+.section-nav.visible {
+  visibility: visible;
+  transform: none;
+}
+.section-nav a {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  white-space: nowrap;
+}
+.section-nav a:hover {
+  color: #ffebae;
+}
+.park-content {
+  position: relative;
+  overflow: clip;
+}
+.park-section {
+  max-width: 1160px;
+  width: calc(100% - 48px);
+  margin: 0 auto;
+  padding: 55px 0;
+  text-align: center;
+  scroll-margin-top: 50px;
+  position: relative;
+}
+.park-section h2 {
+  font:
+    400 clamp(38px, 4.5vw, 68px)/1.1 Holiday,
+    Vaccine,
+    sans-serif;
+  letter-spacing: 0.015em;
+  text-transform: uppercase;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto 44px;
+}
+.offers {
+  padding-top: 76px;
+}
+.offer-list,
+.venue-highlights,
+.photo-wall {
+  display: grid;
+  gap: 30px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 990px;
+  margin: auto;
+}
+.offer-list a {
+  border-radius: 30px;
+  overflow: hidden;
+  background: #b3d6f0;
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.25s;
+}
+.offer-list a:hover {
+  transform: scale(1.02);
+}
+.offer-list img,
+.photo-wall img,
+.venue-highlights img {
+  width: 100%;
+  object-fit: cover;
+  aspect-ratio: 1.45;
+}
+.offer-list span {
+  display: grid;
+  place-items: center;
+  padding: 17px 9px;
+  color: #41325c;
+  font-size: 22px;
+  font-weight: bold;
+  flex: 1;
+}
+.venue-highlights,
+.photo-wall {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  max-width: none;
+}
+.venue-highlights article {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+}
+.venue-highlights a:first-child {
+  width: 100%;
+}
+.venue-highlights img,
+.photo-wall img {
+  border-radius: 26px;
+}
+.venue-highlights h3 {
+  font-size: 26px;
+  color: var(--berry);
+  margin: 22px auto 14px;
+}
+.venue-highlights p {
+  max-width: 38ch;
+  line-height: 1.55;
+  font-size: 16px;
+  color: #534e57;
+  margin-bottom: 20px;
+}
+.venue-highlights .button {
+  margin-top: auto;
+}
+.park-section > .event-button {
+  margin: 38px auto 0;
+  font-size: 19px;
+}
+.photo-wall {
+  gap: 15px;
+}
+.photo-wall button {
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+.photo-view {
+  background: #221834;
+  border: 0;
+  border-radius: 20px;
+  padding: 0;
+  color: white;
+}
+.photo-view img {
+  max-height: 78vh;
+  max-width: 90vw;
+}
+.photo-view > button {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: #201832a3;
+  border-radius: 50%;
+}
+.photo-view button {
+  padding: 10px;
+  display: flex;
+}
+.photo-view div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.venue-prices {
+  max-width: 870px;
+  margin: auto;
+}
+.venue-prices a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+  font-size: 19px;
+  padding: 19px 15px;
+  border-bottom: 1px solid #eedce7;
+}
+.venue-prices a:hover {
+  background: #fff6fa;
+}
+.venue-prices span {
+  display: flex;
+  align-items: center;
+  color: var(--berry);
+  gap: 10px;
+  text-align: right;
+}
+.reserve-now {
+  position: fixed;
+  right: 26px;
+  bottom: 26px;
+  z-index: 6;
+  font-size: 19px;
+  padding: 19px 31px;
+  box-shadow: 0 4px 18px #47245e4d;
+}
+.party-balloons {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+}
+.party-balloons i {
+  position: absolute;
+  left: 3%;
+  top: 45px;
+  width: clamp(42px, 5vw, 88px);
+  aspect-ratio: 0.8;
+  color: #ffbe00;
+  background:
+    radial-gradient(ellipse at 28% 20%, #ffffffcd 0%, #ffffff30 16%, transparent 48%),
+    radial-gradient(ellipse at 43% 39%, currentColor 48%, #67204750), currentColor;
+  border-radius: 50% 50% 49% 49% / 42% 42% 59% 59%;
+  transform: rotate(-21deg);
+}
+.party-balloons i:after {
+  content: '';
+  display: block;
+  width: 15px;
+  height: 100px;
+  border-left: 1px solid currentColor;
+  border-radius: 60%;
+  position: absolute;
+  left: 49%;
+  top: 100%;
+  transform: rotate(8deg);
+}
+.party-balloons i:before {
+  content: '';
+  position: absolute;
+  top: 98%;
+  left: 44%;
+  border: 5px solid transparent;
+  border-bottom: 9px solid currentColor;
+  transform: translateY(-35%);
+}
+.party-balloons i:nth-child(2) {
+  left: auto;
+  right: 5%;
+  top: 96px;
+  color: #f44981;
+  transform: rotate(17deg);
+}
+.party-balloons i:nth-child(3) {
+  left: auto;
+  right: 2%;
+  top: 27px;
+  color: #66c6ee;
+  transform: rotate(30deg) scale(0.75);
+}
+.party-balloons i:nth-child(4) {
+  top: 27%;
+  color: #ef6641;
+}
+.party-balloons i:nth-child(5) {
+  inset: 48% 3% auto auto;
+  color: #9e8de4;
+}
+.party-balloons i:nth-child(6) {
+  top: 74%;
+  color: #64bddd;
+}
+.venue-footer {
+  background: #65103d;
+  color: white;
+  padding: 0;
+  font-size: 15px;
+}
+.venue-contact {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 35px;
+  padding-block: 45px;
+}
+.venue-contact > div {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 12px;
+}
+.venue-contact h3 {
+  margin: 0 0 5px;
+  font-size: 22px;
+}
+.venue-contact .wordmark {
+  margin-left: -15px;
+}
+.venue-disclaimer {
+  padding: 22px 0;
+  border-top: 1px solid #ffffff42;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+.venue + footer .venue-disclaimer {
+  padding-right: 200px;
+}
+.button,
+.button.dark {
+  background: var(--berry);
+  border-radius: 32px;
+}
+.button:hover,
+.button.dark:hover {
+  background: #901534;
+}
+.outline-button,
+.button.secondary,
+.button.small {
+  border-radius: 30px;
+}
+.catalog-heading h1,
+.booking-hub h1,
+.service-detail-copy h1,
+.login-form h1,
+.page:not(.invoice-page) > h1 {
+  color: var(--berry);
+  letter-spacing: -0.02em;
+}
+.catalog-heading h1,
+.booking-hub h1 {
+  font:
+    400 clamp(44px, 5vw, 75px)/1.1 Holiday,
+    Vaccine;
+  letter-spacing: 0.01em;
+}
+.service-card,
+.booking-entry,
+.wizard-body,
+.booking-receipt {
+  border-radius: 24px;
+}
+.wizard-page,
+.booking-hub {
+  font-size: 16px;
+}
+.wizard-page {
+  background: linear-gradient(125deg, #f7f4ff, #edf7ff 49%, #fff2f6);
+}
+.wizard-progress .active,
+.wizard-progress .completed,
+.wizard-step-heading h1 {
+  color: var(--plum);
+}
+.wizard-step-heading h1 {
+  font-size: clamp(27px, 3.2vw, 40px);
+  letter-spacing: -0.018em;
+}
+.wizard-body .guest-field p,
+.wizard-section p,
+.booking-line span,
+.receipt-footnote,
+.wizard-step-heading p {
+  font-size: 14px;
+}
+.wizard-body .guest-field h3,
+.resource-count-row h3,
+.picker-caption h3 {
+  font-size: 18px;
+}
+.booking-receipt {
+  border: 1px solid #e4e2ec;
+}
+.receipt-heading {
+  color: var(--plum);
+}
+.booking-line small,
+.booking-line span {
+  display: block;
+}
+.wizard-page input,
+.wizard-page select,
+.wizard-page textarea,
+.login-form input {
+  font-size: 16px;
+}
+.admin-shell,
+.invoice {
+  font-family: Arial, sans-serif;
+}
+.admin-content h1 {
+  font-size: clamp(28px, 3vw, 40px);
+}
+.admin-content table,
+.invoice table {
+  font-size: 14px;
+}
+.admin-shell .panel {
+  min-width: 0;
+}
+@media (max-width: 1230px) {
+  .mast-row .socials {
+    display: none;
+  }
+  .wordmark {
+    max-width: 20vw;
+  }
+  .mast-row nav {
+    font-size: 14px;
+  }
+  .mast-row .event-button {
+    padding: 16px;
+  }
+  .mast-row .profile-link span {
+    display: none;
+  }
+}
+@media (max-width: 1050px) {
+  .mast-row nav {
+    display: none;
+  }
+  .mast-row .venue-phone {
+    margin-right: auto;
+  }
+  .wordmark {
+    max-width: 26vw;
+  }
+  .section-nav {
+    justify-content: start;
+    overflow: auto;
+    scrollbar-width: none;
+  }
+  .park-section {
+    width: calc(100% - 62px);
+  }
+  .party-balloons {
+    opacity: 0.75;
+  }
+}
+@media (max-width: 760px) {
+  .wordmark {
+    max-width: 39vw;
+  }
+  .mast-row .event-button,
+  .short-link,
+  .mast-row .sign-out {
+    display: none;
+  }
+  .mast-row {
+    min-height: 68px;
+    gap: 10px;
+    padding: 0 12px;
+  }
+  .mast-row .venue-phone {
+    font-size: 13px;
+    margin-left: auto;
+  }
+  .mast-row .venue-phone svg {
+    display: none;
+  }
+  .mast-row.short,
+  .short .mast-row {
+    min-height: 62px;
+  }
+  .short .profile-link {
+    margin-left: auto;
+  }
+  .menu-toggle {
+    width: 37px;
+    height: 37px;
+  }
+  .location-row {
+    padding: 0 17px 15px;
+    justify-content: center;
+  }
+  .location-row a {
+    font-size: 15px;
+  }
+  .park-film h1 {
+    position: static;
+    transform: none;
+    font-size: clamp(24px, 6.6vw, 34px);
+    filter: none;
+    padding: 19px 20px;
+    background-image: linear-gradient(115deg, #8061ba, #4272b9, #b13b72);
+    text-wrap: balance;
+  }
+  .park-film {
+    background: white;
+  }
+  .park-film video {
+    aspect-ratio: 1.12;
+  }
+  .park-section {
+    width: calc(100% - 36px);
+    padding: 32px 0;
+  }
+  .park-section h2 {
+    margin: 0 auto 25px;
+    font-size: 34px;
+    max-width: 90%;
+  }
+  .offers {
+    padding-top: 46px;
+  }
+  .offer-list,
+  .venue-highlights,
+  .venue-contact {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+  .offer-list span {
+    font-size: 19px;
+  }
+  .party-balloons i {
+    scale: 0.72;
+    left: -2%;
+  }
+  .party-balloons i:nth-child(2) {
+    right: -2%;
+    top: 18px;
+  }
+  .party-balloons i:nth-child(3) {
+    display: none;
+  }
+  .photo-wall {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .photo-wall img {
+    border-radius: 15px;
+  }
+  .venue-prices a {
+    font-size: 15px;
+    padding: 15px 0;
+  }
+  .venue-prices span {
+    gap: 3px;
+    flex-shrink: 0;
+    max-width: 46%;
+  }
+  .section-nav {
+    padding: 14px;
+    gap: 24px;
+    font-size: 15px;
+  }
+  .venue-contact .wordmark {
+    max-width: 220px;
+  }
+  .venue-disclaimer {
+    flex-direction: column;
+  }
+  .venue + footer .venue-disclaimer {
+    padding: 20px 0 92px;
+  }
+  .reserve-now {
+    bottom: 16px;
+    right: 16px;
+    padding: 16px 23px;
+    font-size: 17px;
+  }
+  .wizard-body .guest-field h3,
+  .resource-count-row h3,
+  .picker-caption h3 {
+    font-size: 16px;
+  }
+}
+@media (max-width: 390px) {
+  .mast-row {
+    gap: 7px;
+    padding-inline: 9px;
+  }
+  .mast-row .venue-phone {
+    font-size: 12px;
+  }
+  .mast-row:not(.short) > .profile-link {
+    display: none;
+  }
+}
+@media print {
+  .masthead,
+  .venue-footer,
+  .no-print {
+    display: none !important;
+  }
+  .invoice tr,
+  .invoice-total {
+    break-inside: avoid;
+  }
+  .invoice .table-scroll {
+    overflow: visible;
+  }
+  .invoice table {
+    font-size: 11px;
+  }
+  .invoice td,
+  .invoice th {
+    padding: 9px 6px;
+  }
+}
+
+.mast-row .sign-out {
+  min-width: 28px;
+}
+.mast-row .profile-link span {
+  max-width: 110px;
+}
+.venue-menu .menu-logout {
+  display: flex;
+  justify-self: start;
+  align-items: center;
+  font-size: 18px;
+  gap: 12px;
+  padding: 15px 0;
+  margin: 0;
+}
+.venue-menu .profile-link span {
+  display: inline;
+  max-width: 240px;
+}
+.wizard-page,
+.booking-hub p,
+.booking-layout,
+.catalog-page p,
+.login-form,
+.service-detail-copy p {
+  font-family: Arial, sans-serif;
+}
+.wizard-step-heading h1,
+.wizard-section h2,
+.booking-layout h2,
+.login-form h1 {
+  font-family: Vaccine, Georgia, serif;
+}
+.wizard-section p,
+.wizard-body .guest-field p,
+.wizard-step-heading > p,
+.receipt-footnote {
+  line-height: 1.5;
+}
+.wizard-progress > button {
+  font-size: 14px;
+}
+.wizard-progress > button:disabled {
+  opacity: 1;
+  color: #65586f;
+}
+.wizard-body .guest-field {
+  padding: 17px 0;
+}
+.booking-receipt:before {
+  background: var(--candy);
+}
+.booking-line strong,
+.booking-line span,
+.receipt-date,
+.receipt-guests,
+.booking-line small {
+  font-size: 14px;
+}
+.wizard-page .mobile-summary-trigger {
+  background: #f6f7fe;
+}
+.park-section h2 {
+  background-image: linear-gradient(125deg, #9370cc, #608dcd, #ba648e, #c67552);
+}
+.venue-footer .wordmark {
+  width: 230px;
+}
+.venue-footer .venue-phone {
+  color: white;
+}
+.panel,
+.login-form,
+.checkout-person,
+.booking-line {
+  overflow-wrap: anywhere;
+}
+.wizard-body .slot-grid button {
+  font-variant-numeric: tabular-nums;
+  font-size: 15px;
+}
+.wizard-page .quick-dates button.selected,
+.duration-options button.selected,
+.segmented button.selected {
+  background: #fff0f3;
+  border-color: #b61f34;
+  color: #a01634;
+}
+.admin-sidebar nav button {
+  font-size: 14px;
+}
+@media (max-width: 760px) {
+  .short .menu-toggle {
+    margin-left: 0;
+  }
+  .short .mast-row .profile-link {
+    margin-left: auto;
+    display: flex;
+  }
+  .venue-menu .profile-link {
+    display: flex;
+    margin: 0;
+  }
+  .wizard-body .guest-field {
+    padding: 15px 0;
+  }
+  .wizard-body .guest-field > div:first-child {
+    flex: 1;
+    min-width: 130px;
+  }
+  .wizard-progress > button {
+    font-size: 12px;
+  }
+  .wizard-page .wizard-progress {
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+  }
+  .wizard-page .wizard-step-heading {
+    margin-bottom: 18px;
+  }
+  .wizard-step-heading > .small-label {
+    margin-bottom: 9px;
+    font-size: 11px;
+  }
+  .wizard-section .visit-strip {
+    margin-bottom: 6px;
+    gap: 5px;
+    line-height: 1.2;
+    padding-bottom: 10px;
+  }
+  .wizard-section .visit-strip .link-button {
+    font-size: 12px;
+  }
+  .wizard-body .picker-caption {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .wizard-page .slot-grid button {
+    font-size: 14px;
+  }
+  .wizard-page .mobile-summary-trigger {
+    bottom: calc(72px + max(0px, env(safe-area-inset-bottom) - 12px));
+    min-height: 56px;
+    padding: 7px 18px;
+  }
+  .wizard-page .wizard-navigation {
+    min-height: 72px;
+    padding: 10px 18px max(10px, env(safe-area-inset-bottom));
+  }
+  .wizard-next > .button {
+    line-height: 1.16;
+  }
+  .booking-layout h2 {
+    font-size: 21px;
+    text-wrap: balance;
+  }
+  .admin-content .table-scroll table,
+  .admin-content .table-scroll tbody {
+    display: block;
+    min-width: 0;
+    width: 100%;
+  }
+  .admin-content .table-scroll thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .admin-content .table-scroll tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: center;
+    border-bottom: 1px solid var(--line);
+    padding: 15px 0;
+  }
+  .admin-content .table-scroll td {
+    display: block;
+    font-size: 14px;
+    white-space: normal;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+  .admin-content .table-scroll td:nth-child(even) {
+    text-align: right;
+    justify-self: end;
+  }
+  .admin-content .table-scroll .link-button {
+    min-height: 34px;
+    padding: 6px 12px;
+    border: 1px solid #e4c5cc;
+    border-radius: 20px;
+  }
+  .admin-content .table-scroll .badge {
+    white-space: normal;
+    font-size: 11px;
+    max-width: 120px;
+    text-align: center;
+  }
+  .admin-content .table-scroll td small {
+    font-size: 12px;
+  }
+  .admin-content .section-heading {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .admin-content .section-heading .outline-button {
+    font-size: 12px;
+  }
+}
+@media (max-width: 360px) {
+  .wizard-body .guest-field {
+    gap: 10px;
+  }
+  .wizard-body .guest-field > div:first-child {
+    min-width: 110px;
+  }
+  .wizard-body .guest-field .quantity-control {
+    margin-left: auto;
+  }
+  .wizard-progress > button {
+    font-size: 11px;
+    overflow-wrap: anywhere;
+  }
+  .wizard-section .quick-dates {
+    flex-wrap: wrap;
+  }
+  .park-film h1 {
+    font-size: 22px;
+  }
+}
