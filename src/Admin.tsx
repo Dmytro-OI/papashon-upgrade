@@ -510,7 +510,9 @@ export default function Admin() {
                         />
                       </label>
                       <label>
-                        {['bowling', 'billiards', 'lego', 'heroes', 'mavka'].includes(edit.id)
+                        {['bowling', 'billiards', 'table', 'lego', 'heroes', 'mavka'].includes(
+                          edit.id,
+                        )
                           ? 'Тривалість за вказану ціну, хв'
                           : 'Тривалість, хв'}
                         <input

@@ -1,7 +1,17 @@
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { Check, ShieldCheck } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../context';
-import { countLabel, type Service, today, tomorrow, dateLabel, futureDate, money } from '../lib';
+import {
+  api,
+  countLabel,
+  type Service,
+  today,
+  tomorrow,
+  dateLabel,
+  futureDate,
+  money,
+} from '../lib';
 import { type Draft, type Flow, programmeIds, durationLabel, gameLengths } from './model';
 import { Quantity } from './Meals';
 function DateField({ value, onChange }: { value: string; onChange: (date: string) => void }) {
@@ -39,11 +49,117 @@ type Props = {
   setDraft: React.Dispatch<React.SetStateAction<Draft>>;
   flow: Flow;
   service?: Service;
+  editId: number;
+  onTicketIssue: (message: string) => void;
 };
-export default function VisitStep({ draft, setDraft, flow, service }: Props) {
+
+type Availability = {
+  choices: { start: string; end: string }[];
+  schedule?: { start: string; end: string; remaining: number; reason: string }[];
+  remaining?: number;
+};
+
+function TicketCapacity({
+  draft,
+  editId,
+  onTicketIssue,
+  onReduce,
+}: Pick<Props, 'draft' | 'editId' | 'onTicketIssue'> & { onReduce: (n: number) => void }) {
+  const { date, service_id, tickets } = draft;
+  const [result, setResult] = useState<Availability>();
+  const [error, setError] = useState('');
+  const [retry, setRetry] = useState(0);
+  const validDate = date >= today() && date <= futureDate(180);
+  useEffect(() => {
+    if (!validDate) return;
+    let active = true;
+    const params = new URLSearchParams({ date, service_id, exclude: String(editId) });
+    api<Availability>('/availability?' + params)
+      .then((data) => {
+        if (active) setResult(data);
+      })
+      .catch((e) => {
+        if (active) setError(e.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [date, service_id, editId, validDate, retry]);
+  const sessions =
+    result?.schedule?.filter(
+      (slot) =>
+        !slot.reason && result.choices.some((c) => c.start === slot.start && c.end === slot.end),
+    ) ?? [];
+  const remaining = result?.remaining ?? Math.max(0, ...sessions.map((slot) => slot.remaining));
+  let issue = '';
+  if (error) issue = 'Не вдалося перевірити наявність квитків.';
+  else if (!result) issue = 'Перевіряємо наявність квитків…';
+  else if (!result.choices.length || !remaining)
+    issue = 'Вільних місць на цю дату немає. Оберіть іншу дату або подію.';
+  else if (tickets > remaining) issue = 'Зменште кількість квитків або змініть дату.';
+  useLayoutEffect(() => onTicketIssue(issue), [onTicketIssue, issue]);
+  if (!validDate) return null;
+  if (error)
+    return (
+      <div role="alert" className="field-message error-message">
+        {error}{' '}
+        <button
+          className="link-button"
+          onClick={() => {
+            setError('');
+            setRetry((n) => n + 1);
+          }}
+        >
+          Повторити
+        </button>
+      </div>
+    );
+  if (!result || !result.choices.length || !remaining)
+    return (
+      <p role="status" className="hours-note">
+        {issue}
+      </p>
+    );
+  return (
+    <div className="hours-note" role="status">
+      {result.remaining !== undefined
+        ? 'Доступно на день — ' + countLabel(remaining, 'tickets')
+        : 'Вільні місця за сеансами — ' +
+          sessions.map((t) => t.start + ' (' + t.remaining + ')').join(' · ')}
+      {tickets > remaining && (
+        <div className="field-message error-message">
+          <button className="link-button" onClick={() => onReduce(remaining)}>
+            Обрати {countLabel(remaining, 'tickets')}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function VisitStep({
+  draft,
+  setDraft,
+  flow,
+  service,
+  editId,
+  onTicketIssue,
+}: Props) {
   const { services, settings } = useApp();
   const limit = service?.max_group_capacity ?? 0;
   const isSports = flow === 'bowling' || flow === 'billiards';
+  const people = isSports ? draft.participants : draft.guests;
+  const minimum = (service?.capacity_by_count?.findIndex((seats) => seats >= people) ?? -1) + 1;
+  function ticketFields(d: Draft, tickets: number) {
+    return {
+      tickets,
+      children: d.service_id === 'kids' ? tickets : 0,
+      items: d.items.map((item, index) =>
+        index === 0 ? { ...item, quantity: tickets, participants: tickets } : item,
+      ),
+    };
+  }
+  const setTickets = (tickets: number) => setDraft((d) => ({ ...d, ...ticketFields(d, tickets) }));
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
   function partyItems(d: Draft, children: number) {
     if (flow !== 'party' || children === d.children) return d.items;
@@ -71,11 +187,12 @@ export default function VisitStep({ draft, setDraft, flow, service }: Props) {
       guests: n,
       participants: d.participants === d.guests ? n : Math.min(d.participants, n),
       children: Math.min(d.children, n),
-      tickets:
-        flow === 'tickets' && d.service_id !== 'kids' && d.tickets === d.guests
-          ? n
-          : Math.min(d.tickets, n),
       items: partyItems(d, Math.min(d.children, n)),
+      ...(flow === 'tickets' &&
+        ticketFields(
+          d,
+          d.service_id !== 'kids' && d.tickets === d.guests ? n : Math.min(d.tickets, n),
+        )),
     }));
 
   return (
@@ -87,6 +204,7 @@ export default function VisitStep({ draft, setDraft, flow, service }: Props) {
       {flow === 'cafe' && (
         <p className={draft.guests > limit ? 'field-message error-message' : 'hours-note'}>
           За сумісними столиками разом помістяться до {limit} гостей.
+          {minimum > 0 && ' Потрібно щонайменше ' + countLabel(minimum, 'cafe') + '.'}
         </p>
       )}
       {flow === 'tickets' && (
@@ -98,12 +216,19 @@ export default function VisitStep({ draft, setDraft, flow, service }: Props) {
                 className={service?.id === s.id ? 'selected' : ''}
                 key={s.id}
                 onClick={() => {
-                  if (s.id !== service?.id)
-                    set({
-                      service_id: s.id,
-                      children: s.id === 'kids' ? draft.tickets : 0,
-                      items: [],
-                    });
+                  if (s.id === service?.id) return;
+                  if (
+                    draft.items.length > 1 &&
+                    !window.confirm(
+                      'Зміна основного квитка прибере додаткові сеанси з розкладу. Продовжити?',
+                    )
+                  )
+                    return;
+                  set({
+                    service_id: s.id,
+                    children: s.id === 'kids' ? draft.tickets : 0,
+                    items: [],
+                  });
                 }}
                 aria-pressed={service?.id === s.id}
               >
@@ -186,7 +311,11 @@ export default function VisitStep({ draft, setDraft, flow, service }: Props) {
             <div>
               <h3>Скільки людей гратимуть?</h3>
               <p>
-                За кількістю гравців підберемо {flow === 'bowling' ? 'доріжки' : 'більярдні столи'}.
+                {minimum > 0
+                  ? 'Потрібно щонайменше ' +
+                    countLabel(minimum, flow === 'bowling' ? 'lanes' : 'tables') +
+                    '.'
+                  : 'Одночасно можуть грати до ' + limit + ' осіб.'}
               </p>
             </div>
             <Quantity
@@ -243,11 +372,18 @@ export default function VisitStep({ draft, setDraft, flow, service }: Props) {
             max={draft.guests}
             label="Кількість квитків"
             value={draft.tickets}
-            onChange={(tickets) =>
-              set({ tickets, children: draft.service_id === 'kids' ? tickets : 0 })
-            }
+            onChange={setTickets}
           />
         </div>
+      )}
+      {flow === 'tickets' && service && (
+        <TicketCapacity
+          key={draft.service_id + '|' + draft.date}
+          draft={draft}
+          editId={editId}
+          onTicketIssue={onTicketIssue}
+          onReduce={setTickets}
+        />
       )}
       {flow === 'tickets' &&
         service?.kind === 'session' &&

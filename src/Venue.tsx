@@ -208,9 +208,9 @@ export function Footer() {
         </div>
       )}
       <div className="container venue-disclaimer">
-        <span>Навчальний проєкт · Бронювання й тарифи демонстраційні</span>
+        <span>Papashon · Бронювання та послуги</span>
         <a href="https://papashon.ua/lviv-papashon-kids-victoria-gardens/">
-          Офіційний сайт Papashon ↗
+          Papashon.ua ↗
         </a>
       </div>
     </footer>

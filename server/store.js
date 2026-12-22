@@ -202,6 +202,29 @@ export function createStore(file = ':memory:') {
  LEFT JOIN resources r ON r.id=ss.host_id AND r.service_id='animator'
  JOIN settings h ON h.id=1 WHERE ss.active=1
  `);
+  if (!one("SELECT name FROM schema_migrations WHERE name='interface-copy-v1'"))
+    transaction(() => {
+      run(
+        'UPDATE services SET description=? WHERE id=? AND description=?',
+        services.find((s) => s[0] === 'cake')[9],
+        'cake',
+        'Демонстраційний святковий торт, 1 кг. Побажання до оформлення залиште в коментарі.',
+      );
+      for (const [before, after] of [
+        ['Демооплату проведено. Реальні кошти не списано.', 'Оплату позначено. Кошти не списано.'],
+        [
+          'Адміністратор підтвердив тестове повернення.',
+          'Адміністратор підтвердив повернення в обліку.',
+        ],
+      ])
+        run('UPDATE notifications SET message=? WHERE message=?', after, before);
+      run("INSERT INTO schema_migrations VALUES('interface-copy-v1')");
+    });
+  run(
+    "UPDATE services SET description=? WHERE id='table' AND description=?",
+    services.find((s) => s[0] === 'table')[9],
+    'Зарезервуйте столик до 6 гостей на 90 хвилин. Бронювання безкоштовне. Оберіть страви в наступному кроці.',
+  );
   const notify = (uid, oid, message) =>
     run('INSERT INTO notifications(user_id,order_id,message) VALUES(?,?,?)', uid, oid, message);
   function expire() {
@@ -244,7 +267,10 @@ export function createStore(file = ':memory:') {
         .sort()
         .join(';');
     if (old.total !== calculated.total || lines(old.items) !== lines(calculated.items))
-      fail('Після демооплати можна перенести візит без зміни послуг, тривалості та вартості.', 409);
+      fail(
+        'Після підтвердження оплати можна перенести візит без зміни послуг, тривалості та вартості.',
+        409,
+      );
   }
   function saveOrder(uid, input, editId = 0) {
     return transaction(() => {
@@ -330,7 +356,7 @@ export function createStore(file = ':memory:') {
     return {
       ...order,
       items: all(
-        'SELECT i.*,r.name AS resource_name FROM order_items i LEFT JOIN resources r ON i.resource_id=r.id WHERE order_id=?',
+        'SELECT i.*,r.name AS resource_name FROM order_items i LEFT JOIN resources r ON i.resource_id=r.id WHERE order_id=? ORDER BY i.id',
         id,
       ),
       requests: all('SELECT * FROM change_requests WHERE order_id=? ORDER BY id DESC', id),

@@ -30,17 +30,19 @@ export function BookingLines({
         const s = services.find((s) => s.id === i.service_id);
         const count = i.kind === 'resource' ? group.length : i.quantity;
         const label =
-          i.service_id === 'facepaint'
-            ? 'children'
-            : i.service_id === 'bowling'
-              ? 'lanes'
-              : i.service_id === 'billiards'
-                ? 'tables'
-                : i.service_id === 'table'
-                  ? 'cafe'
-                  : i.kind === 'session' || i.kind === 'daily'
-                    ? 'tickets'
-                    : null;
+          i.service_id === 'balloons'
+            ? 'sets'
+            : i.service_id === 'facepaint'
+              ? 'children'
+              : i.service_id === 'bowling'
+                ? 'lanes'
+                : i.service_id === 'billiards'
+                  ? 'tables'
+                  : i.service_id === 'table'
+                    ? 'cafe'
+                    : i.kind === 'session' || i.kind === 'daily'
+                      ? 'tickets'
+                      : null;
         const quantity = label ? countLabel(count, label) : count + ' шт.';
         return (
           <div className="booking-line" key={n}>
@@ -51,6 +53,7 @@ export function BookingLines({
                 {count > 1 ||
                 i.kind === 'session' ||
                 i.kind === 'daily' ||
+                i.service_id === 'balloons' ||
                 i.service_id === 'facepaint'
                   ? (i.start ? ' · ' : '') + quantity
                   : ''}

@@ -6,11 +6,13 @@ import { categories, money, unit, type Service } from './lib';
 import { bookingLink } from './booking/model';
 import { Empty } from './Common';
 const durationText = (s: Service) =>
-  s.category === 'rooms'
-    ? 'Від 1 год · крок 30 хв'
-    : ['bowling', 'billiards'].includes(s.id)
-      ? '30 хв – 4 год'
-      : s.duration + ' хвилин';
+  s.id === 'table'
+    ? 'Від 30 хв · крок 30 хв'
+    : s.category === 'rooms'
+      ? 'Від 1 год · крок 30 хв'
+      : ['bowling', 'billiards'].includes(s.id)
+        ? '30 хв – 4 год'
+        : s.duration + ' хвилин';
 const actionName = (s: Service) =>
   s.category === 'food'
     ? 'До бронювання столика'

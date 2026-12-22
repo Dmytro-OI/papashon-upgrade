@@ -36,7 +36,7 @@ type Schedule = {
   schedule: { start: string; end: string; remaining: number; reason: string }[];
 };
 
-function SessionOptions({
+export function SessionOptions({
   date,
   editId,
   children,
@@ -134,13 +134,17 @@ function SessionOptions({
               </p>
               {!result ? (
                 <p role="status">Перевіряємо сеанси…</p>
+              ) : !result.schedule.length ? (
+                <p className="hours-note">На цю дату сеансів немає.</p>
               ) : (
                 <div className="event-times">
                   {result.schedule.map((t) => {
                     const c = result.choices.find((i) => i.start === t.start && i.end === t.end);
                     const reason =
                       t.start < room.start || t.end > (room.end ?? '')
-                        ? 'Поза часом свята'
+                        ? ['kids','tickets'].includes(room.service_id)
+                          ? 'Поза часом візиту'
+                          : 'Поза часом свята'
                         : overlapsProgramme(t, busy)
                           ? 'Уже є розвага'
                           : t.reason || (!c ? 'Недоступно' : '');
@@ -169,7 +173,11 @@ function SessionOptions({
                           {t.start}–{t.end}
                         </strong>
                         <small>
-                          {active ? 'Обрано' : reason || 'Вільних місць — ' + t.remaining}
+                          {active
+                            ? 'Обрано'
+                            : reason === 'Недостатньо місць'
+                              ? 'Залишилося місць — ' + t.remaining
+                              : reason || 'Вільних місць — ' + t.remaining}
                         </small>
                       </button>
                     );
@@ -197,9 +205,13 @@ export default function PartyOptions({
   const park = services.find((s) => s.id === 'kids');
   const parkTicket = draft.items.find((i) => i.service_id === 'kids');
   const [parkRemaining, setParkRemaining] = useState<number>();
+  const [parkError, setParkError] = useState(false);
+  const [parkRetry, setParkRetry] = useState(0);
   useEffect(() => {
     if (!park || !draft.children) return;
     let live = true;
+    setParkRemaining(undefined);
+    setParkError(false);
     api<{ remaining: number }>(
       '/availability?' +
         new URLSearchParams({ service_id: 'kids', date: draft.date, exclude: String(editId) }),
@@ -208,14 +220,17 @@ export default function PartyOptions({
         if (live) setParkRemaining(result.remaining);
       })
       .catch(() => {
-        if (live) setParkRemaining(undefined);
+        if (live) setParkError(true);
       });
     return () => {
       live = false;
     };
-  }, [park, draft.date, draft.children, editId]);
+  }, [park, draft.date, draft.children, editId, parkRetry]);
 
-  const parkLimit = Math.min(draft.children, parkRemaining ?? draft.children);
+  const parkLimit = Math.min(draft.children, parkRemaining ?? 0);
+  const setParkCount = (quantity: number) => {
+    if (parkTicket) replaceGroup(['kids'], [{ ...parkTicket, quantity, participants: quantity }]);
+  };
   const events = draft.items
     .filter((i) => programmeIds.includes(i.service_id))
     .sort((a, b) => a.start.localeCompare(b.start));
@@ -505,19 +520,37 @@ export default function PartyOptions({
             <p>
               {money(parkTicket?.price ?? park.price)} за дитину · з {room?.start} до{' '}
               {settings.closes}
-              {parkRemaining !== undefined && ' · залишилось ' + parkRemaining + ' квитків'}
+              {parkRemaining !== undefined && ' · вільних місць — ' + parkRemaining}
             </p>
-            {parkTicket && (
+            {parkError ? (
+              <p role="alert">
+                Не вдалося перевірити квитки.{' '}
+                <button className="link-button" onClick={() => setParkRetry((n) => n + 1)}>
+                  Повторити
+                </button>
+              </p>
+            ) : parkRemaining === undefined ? (
+              <p role="status">Перевіряємо кількість місць…</p>
+            ) : parkTicket && parkTicket.quantity > parkLimit ? (
+              <p className="field-message" role="alert">
+                На цю дату бракує місць.{' '}
+                {parkLimit > 0 ? (
+                  <button className="link-button" onClick={() => setParkCount(parkLimit)}>
+                    Зменшити кількість до {parkLimit}
+                  </button>
+                ) : (
+                  'Змініть дату або приберіть квитки.'
+                )}
+              </p>
+            ) : parkTicket ? (
               <Quantity
                 min={1}
-                max={Math.max(1, parkLimit)}
+                max={parkLimit}
                 label="Квитків до парку"
                 value={parkTicket.quantity}
-                onChange={(n) =>
-                  replaceGroup(['kids'], [{ ...parkTicket, quantity: n, participants: n }])
-                }
+                onChange={setParkCount}
               />
-            )}
+            ) : null}
           </div>
           <button
             className={parkTicket ? 'outline-button' : 'button secondary'}
@@ -543,7 +576,11 @@ export default function PartyOptions({
               )
             }
           >
-            {parkTicket ? 'Прибрати квитки' : parkLimit ? 'Додати квитки' : 'Немає квитків'}
+            {parkTicket
+              ? 'Прибрати квитки'
+              : parkRemaining === 0
+                ? 'Немає квитків'
+                : 'Додати квитки'}
           </button>
         </div>
       )}

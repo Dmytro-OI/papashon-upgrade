@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Check, Clock3, Info, ChevronDown, RefreshCw } from 'lucide-react';
-import { countLabel, api, Item, Service, money } from '../lib';
-import { Choice, privateIds, overlapsProgramme } from './model';
+import { countLabel, api, Item, Service, money, today, kyivTime } from '../lib';
+import { Choice, privateIds, overlapsProgramme, minutes, durationLabel } from './model';
+import { useApp } from '../context';
 
 type Props = {
   service: Service;
@@ -60,12 +61,26 @@ export default function ResourcePicker({
   useEffect(() => {
     setCount(Math.min(max, Math.max(recommended, selected.length)));
   }, [recommended, s.id, max]);
+  const { settings } = useApp();
+  const [tableDuration, setTableDuration] = useState(selected[0]?.duration ?? s.duration);
+  const opens = Math.max(
+    minutes(hours?.opens ?? settings.opens),
+    minutes(timeWindow?.start ?? settings.opens),
+    date === today() ? (Math.floor(minutes(kyivTime()) / 30) + 1) * 30 : 0,
+  );
+  const closes = Math.min(
+    minutes(hours?.closes ?? settings.closes),
+    minutes(timeWindow?.end ?? settings.closes),
+  );
+  const tableWindow = Math.max(0, closes - opens);
   const actualDuration =
-    duration ??
-    (excludeId
-      ? [...selected, ...history].find((i) => i.service_id === s.id)?.duration
-      : undefined) ??
-    s.duration;
+    s.id === 'table'
+      ? Math.min(tableDuration, Math.max(30, tableWindow))
+      : (duration ??
+        (excludeId
+          ? [...selected, ...history].find((i) => i.service_id === s.id)?.duration
+          : undefined) ??
+        s.duration);
   useEffect(() => {
     let alive = true;
     setLoading(true);
@@ -150,7 +165,10 @@ export default function ResourcePicker({
     onValidity?.(valid);
   }, [valid, onValidity]);
   const select = (c: Choice) => {
-    const source = (selected.length ? selected : history).filter((i) => i.service_id === s.id);
+    const source = [
+      ...selected,
+      ...history.filter((old) => old.id && !selected.some((row) => row.id === old.id)),
+    ].filter((i) => i.service_id === s.id);
     const chosenRows = c.resources ?? [c];
     const sameResource = (a: Item, b: Item) =>
       (a.resource_id ?? null) === (b.resource_id ?? null) &&
@@ -170,22 +188,22 @@ export default function ResourcePicker({
         group_key: s.id,
         name: previous?.name ?? s.name,
         kind: s.kind,
-        price: ['bowling', 'billiards'].includes(s.id)
+        price: isMulti
           ? Math.round(((rate * actualDuration) / rateDuration) * 100) / 100
           : (previous?.price ?? s.price),
         rate,
         rate_duration: rateDuration,
       };
     });
-    setHistory(items);
+    setHistory([
+      ...items,
+      ...source.filter((old) => old.id && !items.some((row) => row.id === old.id)),
+    ]);
     onSelect(items);
   };
   const price = valid
     ? selected.reduce((sum, i) => sum + (i.price ?? s.price) * i.quantity, 0)
-    : (Math.round(
-        s.price * (['bowling', 'billiards'].includes(s.id) ? actualDuration / s.duration : 1) * 100,
-      ) /
-        100) *
+    : (Math.round(s.price * (isMulti ? actualDuration / s.duration : 1) * 100) / 100) *
       (isMulti ? count : quantity);
   return (
     <section
@@ -212,12 +230,13 @@ export default function ResourcePicker({
             {Array.from({ length: max }, (_, i) => i + 1).map((n) => (
               <button
                 key={n}
-                disabled={n < recommended}
+                disabled={
+                  n < recommended || (s.capacity_by_count?.[n - 1] ?? Infinity) < participants
+                }
                 className={n === count ? 'selected' : ''}
                 aria-pressed={n === count}
                 onClick={() => {
                   if (n !== count) {
-                    if (selected.length) setHistory(selected);
                     setCount(n);
                     setManual(false);
                     onSelect([]);
@@ -229,6 +248,28 @@ export default function ResourcePicker({
             ))}
           </div>
         </div>
+      )}
+      {s.id === 'table' && tableWindow >= 30 && (
+        <label>
+          Тривалість бронювання столика
+          <select
+            value={actualDuration}
+            onChange={(event) => {
+              setTableDuration(Number(event.target.value));
+              setManual(false);
+              onSelect([]);
+            }}
+          >
+            {Array.from({ length: Math.floor(tableWindow / 30) }, (_, index) => {
+              const value = (index + 1) * 30;
+              return (
+                <option key={value} value={value}>
+                  {durationLabel(value)}
+                </option>
+              );
+            })}
+          </select>
+        </label>
       )}
       {s.id === 'table' &&
         s.max_group_capacity !== undefined &&
@@ -256,7 +297,7 @@ export default function ResourcePicker({
         </h3>
         <span>
           {s.kind === 'daily'
-            ? 'Квиток до закриття'
+            ? 'До закриття · ' + money(price)
             : `${actualDuration} хв · ${price === 0 ? 'бронювання безкоштовне' : money(price)}`}
         </span>
       </div>
@@ -304,7 +345,11 @@ export default function ResourcePicker({
                 <strong>
                   {t.start}–{t.end}
                 </strong>
-                <small>{t.reason || 'Вільних місць — ' + t.remaining}</small>
+                <small>
+                  {overlapsProgramme(t, busyTimes)
+                    ? 'Уже є сеанс'
+                    : t.reason || 'Вільних місць — ' + t.remaining}
+                </small>
               </button>
             );
           })}
@@ -315,17 +360,19 @@ export default function ResourcePicker({
           <p>
             {remaining !== undefined && remaining < quantity
               ? 'Виберіть іншу дату або зменште кількість квитків.'
-              : isHost && inWindow.length
-                ? 'Усі доступні години збігаються з іншими розвагами. Перенесіть одну з них або подовжте оренду кімнати.'
-                : isHost
-                  ? 'На цей час немає вільного ведучого для вашої групи. Оберіть іншу програму або змініть час кімнати.'
-                  : timeWindow
-                    ? s.id === 'table'
-                      ? 'Після вибраних ігор немає достатньо часу для кафе. Змініть час гри або продовжте без кафе.'
-                      : ['bowling', 'billiards'].includes(s.id)
-                        ? 'Після основної гри немає вільного проміжку. Змініть її час або продовжте без другої гри.'
-                        : 'Програма має вміститися в час вашої кімнати. Спробуйте іншу програму або час кімнати.'
-                    : 'Спробуйте іншу дату, кількість ресурсів або тривалість. Ваші інші побажання залишаться збережені.'}
+              : s.id === 'table' && tableWindow < 30
+                ? 'До закриття кафе немає вільних пів години. Змініть час візиту.'
+                : isHost && inWindow.length
+                  ? 'Усі доступні години збігаються з іншими розвагами. Перенесіть одну з них або подовжте оренду кімнати.'
+                  : isHost
+                    ? 'На цей час немає вільного ведучого для вашої групи. Оберіть іншу програму або змініть час кімнати.'
+                    : timeWindow
+                      ? s.id === 'table'
+                        ? 'Після гри немає вільного столика на цей час. Скоротіть тривалість або змініть час гри.'
+                        : ['bowling', 'billiards'].includes(s.id)
+                          ? 'Після основної гри немає вільного проміжку. Змініть її час або продовжте без другої гри.'
+                          : 'Програма має вміститися в час вашої кімнати. Спробуйте іншу програму або час кімнати.'
+                      : 'Спробуйте іншу дату, кількість ресурсів або тривалість. Ваші інші побажання залишаться збережені.'}
           </p>
         </div>
       ) : (

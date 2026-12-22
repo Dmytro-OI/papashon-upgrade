@@ -38,7 +38,7 @@ export function Invoice() {
             <strong className="invoice-brand">
               PAPASHON<span>щасливі моменти разом</span>
             </strong>
-            <span>НАВЧАЛЬНИЙ ПРОЄКТ</span>
+            <span>РАХУНОК ЗА ПОСЛУГИ</span>
           </div>
           <hr />
           <div className="row-between">
@@ -90,9 +90,11 @@ export function Invoice() {
                       </small>
                     </td>
                     <td>
-                      {i.service_id === 'facepaint'
-                        ? countLabel(i.quantity, 'children')
-                        : i.quantity}
+                      {i.service_id === 'balloons'
+                        ? countLabel(i.quantity, 'sets')
+                        : i.service_id === 'facepaint'
+                          ? countLabel(i.quantity, 'children')
+                          : i.quantity}
                     </td>
                     <td>{money(i.price!)}</td>
                     <td>{money(i.price! * i.quantity)}</td>
@@ -106,8 +108,7 @@ export function Invoice() {
             <span>{paymentLabel(o)}</span>
           </div>
           <div className="invoice-disclaimer">
-            Демонстраційний рахунок навчальної системи. Не є фіскальним чеком або підтвердженням
-            реального бронювання в Papashon. Усі тарифи тестові.
+            Рахунок сформовано в особистому кабінеті. Не є фіскальним чеком.
           </div>
         </article>
       ) : (

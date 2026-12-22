@@ -1,9 +1,10 @@
 import TimeStep from './booking/TimeStep';
 import PartyOptions from './booking/PartyOptions';
+import TicketEvents from './booking/TicketEvents';
 import CheckoutAccount from './booking/CheckoutAccount';
 import VisitStep from './booking/VisitStep';
 import { useApp } from './context';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -118,6 +119,7 @@ function Wizard({
   const [initializing, setInitializing] = useState(!!editId);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [ticketIssue, setTicketIssue] = useState('Перевіряємо доступність квитків…');
   const [valid, setValid] = useState(false);
   const [cafeRequested, setCafeRequested] = useState(
     draft.items.some((i) => i.service_id === 'table') && initialFlow !== 'cafe',
@@ -179,7 +181,7 @@ function Wizard({
       }));
     }
   }, [service?.id, draft.service_id, editId, flow]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!added && pendingAddon && stage === 2 && !isCheckout) {
       setAdded(true);
       const place = primary[0];
@@ -210,7 +212,10 @@ function Wizard({
     }
   }, [stage, pendingAddon, added]);
   const mainIds = primaryIds(flow);
-  const primary = draft.items.filter((i) => mainIds.includes(i.service_id));
+  const primary =
+    flow === 'tickets'
+      ? draft.items.slice(0, 1)
+      : draft.items.filter((i) => mainIds.includes(i.service_id));
   const tableItems = draft.items.filter((i) => i.service_id === 'table');
 
   const otherGame = flow === 'bowling' ? 'billiards' : 'bowling';
@@ -246,18 +251,21 @@ function Wizard({
     setDraft((d) => ({
       ...d,
       service_id: service?.id ?? d.service_id,
-      items: [
-        ...d.items
-          .filter((i) => !mainIds.includes(i.service_id))
-          .map((i) =>
-            flow === 'party' && i.service_id === 'kids' && items[0]
-              ? { ...i, start: items[0].start }
-              : i,
-          ),
-        ...items,
-      ],
+      items:
+        flow === 'tickets'
+          ? [...items, ...d.items.slice(1)]
+          : [
+              ...d.items
+                .filter((i) => !mainIds.includes(i.service_id))
+                .map((i) =>
+                  flow === 'party' && i.service_id === 'kids' && items[0]
+                    ? { ...i, start: items[0].start }
+                    : i,
+                ),
+              ...items,
+            ],
     }));
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!editId && !initializing) {
       sessionStorage.setItem('papashon-v2-' + flow, JSON.stringify(draft));
       sessionStorage.setItem('papashon-v2-' + flow + '-' + draft.service_id, JSON.stringify(draft));
@@ -409,6 +417,25 @@ function Wizard({
       </main>
     );
   if (editId && user?.role !== 'admin') return <Navigate to="/login?next=/admin" replace />;
+  const resetDraft = () => {
+    if (!window.confirm('Прибрати вибрані послуги та почати бронювання спочатку?')) return;
+    Object.keys(sessionStorage)
+      .filter((key) => key.startsWith('papashon-v2-' + flow))
+      .forEach((key) => sessionStorage.removeItem(key));
+    navigate('/book/' + flow, { replace: true });
+    setDraft(newDraft(flow));
+    setSecondValid(false);
+    setCafeValid(false);
+    setCafeRequested(false);
+    setSecondRequested(false);
+    setEditingProgramme(false);
+    setDrawer(false);
+    setPreviousTotal(null);
+    setError('');
+    setQuoteError('');
+    setQuote(null);
+    setValid(false);
+  };
   const go = (n: number) => {
     if (busy) return;
     if (n !== stage) {
@@ -426,8 +453,9 @@ function Wizard({
     secondRequested && secondary.length ? (secondary[0].end ?? primaryEnd) : primaryEnd;
   const remainingAfterGame = minutes(settings.closes) - minutes(primaryEnd);
   const cafeService = services.find((s) => s.id === 'table');
-  const diningMinutes = tableItems[0]?.duration ?? cafeService?.duration ?? 90;
-  const timeForCafe = minutes(settings.closes) - minutes(diningStart) >= diningMinutes;
+  const timeForCafe = minutes(settings.closes) - minutes(diningStart) >= 30;
+  const awaitingGame = secondRequested && !secondValid;
+  const gameDuration = Math.min(secondDuration, Math.max(30, remainingAfterGame));
   const stepValid =
     stage === 0
       ? !!service &&
@@ -440,16 +468,22 @@ function Wizard({
         (!isSports ||
           (draft.participants >= 1 &&
             draft.participants <= Math.min(draft.guests, service.max_group_capacity ?? 0))) &&
-        (flow !== 'tickets' || (draft.tickets >= 1 && draft.tickets <= draft.guests))
+        (flow !== 'tickets' ||
+          (!ticketIssue && draft.tickets >= 1 && draft.tickets <= draft.guests))
       : stage === 1
-        ? valid && primary.length > 0 && primary[0].service_id === service?.id
+        ? valid &&
+          primary.length > 0 &&
+          primary[0].service_id === service?.id &&
+          (flow !== 'tickets' || (!editingProgramme && !!quote && !checking))
         : !isCheckout
           ? parkValid &&
             mealValid &&
             (!isSports ||
               ((!cafeRequested || (cafeValid && timeForCafe)) &&
-                (!secondRequested || secondValid))) &&
-            (flow !== 'party' || (!editingProgramme && !!quote && !checking))
+                (!secondRequested || (remainingAfterGame >= 30 && secondValid)))) &&
+            !editingProgramme &&
+            !!quote &&
+            !checking
           : !!quote && !checking;
   const stepHint =
     stage === 0 && isSports && draft.participants > (service?.max_group_capacity ?? 0)
@@ -458,27 +492,37 @@ function Wizard({
         ? 'Для цієї компанії бракує сумісних столиків.'
         : stage === 0 && (!draft.date || draft.date < today() || draft.date > futureDate(180))
           ? 'Оберіть дату в межах наступних 180 днів.'
-          : stage === 1 && !valid
-            ? flow === 'party'
-              ? 'Оберіть початок і кінець свята.'
-              : 'Оберіть доступний час, щоб продовжити.'
-            : stage === 2 && !isCheckout && !stepValid
-              ? !parkValid
-                ? 'Приберіть квитки до парку або уточніть кількість дітей.'
-                : !mealValid
-                  ? 'Уточніть час частування.'
-                  : flow === 'party'
-                    ? editingProgramme
-                      ? 'Завершіть вибір розваги або натисніть «Скасувати».'
-                      : checking
-                        ? 'Перевіряємо розклад…'
-                        : 'Перевірте розклад свята.'
-                    : secondRequested && !secondValid
-                      ? 'Оберіть час другої гри або приберіть її.'
-                      : cafeRequested && !cafeValid
-                        ? 'Оберіть час кафе або натисніть «Без кафе».'
-                        : 'Перевірте необов’язкові доповнення.'
-              : '';
+          : stage === 0 && flow === 'tickets'
+            ? ticketIssue
+            : stage === 1 && flow === 'tickets' && valid && !stepValid
+              ? editingProgramme
+                ? 'Додайте сеанс або скасуйте вибір.'
+                : checking
+                  ? 'Перевіряємо квитки…'
+                  : 'Перевірте вибрані сеанси.'
+              : stage === 1 && !valid
+                ? flow === 'party'
+                  ? 'Оберіть початок і кінець свята.'
+                  : 'Оберіть доступний час, щоб продовжити.'
+                : stage === 2 && !isCheckout && !stepValid
+                  ? !parkValid
+                    ? 'Приберіть квитки до парку або уточніть кількість дітей.'
+                    : !mealValid
+                      ? 'Уточніть час частування.'
+                      : flow === 'party'
+                        ? editingProgramme
+                          ? 'Завершіть вибір розваги або натисніть «Скасувати».'
+                          : checking
+                            ? 'Перевіряємо розклад…'
+                            : 'Перевірте розклад свята.'
+                        : secondRequested && !secondValid
+                          ? 'Оберіть час другої гри або приберіть її.'
+                          : cafeRequested && !cafeValid
+                            ? 'Оберіть час кафе або натисніть «Без кафе».'
+                            : checking
+                              ? 'Перевіряємо замовлення…'
+                              : 'Перевірте вибрані послуги.'
+                  : '';
   const next = () => {
     if (!stepValid) {
       setError('Перевірте вибір на цьому кроці.');
@@ -543,7 +587,7 @@ function Wizard({
       setSecondRequested(false);
     } else {
       setSecondRequested(true);
-      if (secondDuration > remainingAfterGame) setSecondDuration(30);
+      setSecondDuration(Math.min(60, remainingAfterGame));
       setSecondaryParticipants(Math.min(otherLimit, draft.participants));
     }
   };
@@ -576,6 +620,16 @@ function Wizard({
       <div className="container wizard-layout">
         <div className="wizard-body">
           <div className="wizard-step-heading">
+            {!editId && !!draft.items.length && (
+              <button
+                type="button"
+                className="link-button restart-booking"
+                disabled={busy}
+                onClick={resetDraft}
+              >
+                Почати заново
+              </button>
+            )}
             <span className="small-label">
               КРОК {stage + 1} ІЗ {config.steps.length}
             </span>
@@ -625,7 +679,8 @@ function Wizard({
           <ErrorBox error={error} />
           {demoPaid && (
             <p className="quiet-note">
-              Перенесення після демооплати. Збережіть склад замовлення, тривалість і вартість.
+              Перенесення після підтвердження оплати. Збережіть склад замовлення, тривалість і
+              вартість.
             </p>
           )}
           {initializing ? (
@@ -650,7 +705,14 @@ function Wizard({
                 </p>
               )}
               {stage === 0 && (
-                <VisitStep draft={draft} setDraft={setDraft} flow={flow} service={service} />
+                <VisitStep
+                  editId={editId}
+                  onTicketIssue={setTicketIssue}
+                  draft={draft}
+                  setDraft={setDraft}
+                  flow={flow}
+                  service={service}
+                />
               )}
               {stage === 1 && service && (
                 <TimeStep
@@ -670,6 +732,14 @@ function Wizard({
                   }
                 />
               )}
+              {stage === 1 && flow === 'tickets' && primary.length > 0 && (
+                <TicketEvents
+                  draft={draft}
+                  editId={editId}
+                  onEditing={setEditingProgramme}
+                  setItems={setItems}
+                />
+              )}
               {stage === 2 && !isCheckout && (
                 <div className="wizard-section addons-step">
                   {flow === 'party' && (
@@ -677,7 +747,9 @@ function Wizard({
                       draft={draft}
                       editId={editId}
                       primary={primary}
-                      initialProgramme={addon && privateIds.includes(addon) ? addon : undefined}
+                      initialProgramme={
+                        !added && addon && privateIds.includes(addon) ? addon : undefined
+                      }
                       onEditing={setEditingProgramme}
                       replaceGroup={replaceGroup}
                       setItems={setItems}
@@ -728,6 +800,7 @@ function Wizard({
                             </button>
                           </div>
                           {secondRequested &&
+                            remainingAfterGame >= 30 &&
                             otherLimit > 0 &&
                             services.find((s) => s.id === otherGame) && (
                               <>
@@ -751,7 +824,7 @@ function Wizard({
                                 <label>
                                   Тривалість другої гри
                                   <select
-                                    value={secondDuration}
+                                    value={gameDuration}
                                     onChange={(e) => setSecondDuration(Number(e.target.value))}
                                   >
                                     {gameLengths.map((n) => (
@@ -769,7 +842,7 @@ function Wizard({
                                     secondaryParticipants,
                                     draft.guests,
                                   )}
-                                  duration={secondDuration}
+                                  duration={gameDuration}
                                   excludeId={editId}
                                   selected={secondary}
                                   window={{ start: primaryEnd, end: settings.closes }}
@@ -791,21 +864,22 @@ function Wizard({
                                 Потрібен столик у кафе?
                               </h2>
                               <p>
-                                {!timeForCafe
-                                  ? 'До закриття бракує часу на кафе (' +
-                                    durationLabel(diningMinutes) +
-                                    '). Їжу можна замовити до гри.'
-                                  : draft.guests > cafeLimit
-                                    ? 'У кафе можна об’єднати столики максимум на ' +
-                                      cafeLimit +
-                                      ' осіб. Їжу можна замовити до гри.'
-                                    : 'Окремий столик після гри. Для подачі під час гри він не потрібен.'}
+                                {awaitingGame
+                                  ? 'Спочатку оберіть час другої гри, щоб підібрати столик після неї.'
+                                  : !timeForCafe
+                                    ? 'До закриття залишилося менше 30 хв. Їжу можна замовити під час гри.'
+                                    : draft.guests > cafeLimit
+                                      ? 'У кафе можна об’єднати столики максимум на ' +
+                                        cafeLimit +
+                                        ' осіб. Їжу можна замовити до гри.'
+                                      : 'Окремий столик після гри. Для подачі під час гри він не потрібен.'}
                               </p>
                             </div>
                             <button
                               className={cafeRequested ? 'outline-button' : 'button secondary'}
                               disabled={
-                                !cafeRequested && (draft.guests > cafeLimit || !timeForCafe)
+                                !cafeRequested &&
+                                (awaitingGame || draft.guests > cafeLimit || !timeForCafe)
                               }
                               onClick={toggleCafe}
                             >
@@ -813,7 +887,7 @@ function Wizard({
                               {cafeRequested ? <Minus size={16} /> : <Plus size={16} />}
                             </button>
                           </div>
-                          {cafeRequested && cafeService && (
+                          {cafeRequested && cafeService && timeForCafe && !awaitingGame && (
                             <>
                               <ResourcePicker
                                 service={cafeService}
@@ -848,7 +922,7 @@ function Wizard({
               {!isCheckout && stage > 0 && quoteError && primary.length > 0 && (
                 <div>
                   <ErrorBox error={quoteError} />
-                  {flow === 'party' && stage === 2 && (
+                  {(stage === 2 || flow === 'tickets') && (
                     <button
                       type="button"
                       className="link-button"
@@ -926,13 +1000,10 @@ function Wizard({
                       <p>
                         {editId
                           ? 'Доступність буде перевірена повторно. Клієнт отримає повідомлення про зміни, а рахунок оновиться.'
-                          : 'Ми зарезервуємо вибраний час. Адміністратор підтвердить заявку, а ви отримаєте повідомлення у кабінеті. Після підтвердження можна спробувати демооплату без списання коштів.'}
+                          : 'Після надсилання ми зарезервуємо час. Рахунок і повідомлення про рішення адміністратора з’являться в кабінеті.'}
                       </p>
                     </div>
                   </div>
-                  <p className="muted">
-                    Демонстраційна система. Заявка не надходить до реального закладу Papashon.
-                  </p>
                 </form>
               )}
               {stepHint && (

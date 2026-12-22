@@ -90,8 +90,10 @@
 .pay-dialog {
   background: white;
   color: #302842;
-  width: min(425px, calc(100vw - 28px));
-  padding: clamp(19px, 5vw, 30px);
+  width: min(440px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  padding: clamp(20px, 5vw, 32px);
   margin: auto;
   border: 0;
   border-radius: 24px;
@@ -102,11 +104,13 @@
   background: #230e35a3;
 }
 .pay-dialog .eyebrow {
-  margin: 6px 0 12px;
+  margin: 4px 44px 18px 0;
+  justify-content: flex-start;
 }
 .pay-dialog h2 {
   margin: 10px 0 18px;
-  font-size: 28px;
+  font-size: clamp(23px, 5.5vw, 28px);
+  text-wrap: balance;
 }
 .pay-dialog p {
   font-size: 15px;
@@ -123,11 +127,13 @@
   width: 38px;
   height: 38px;
   background: #f6f3fa;
+  border: 0;
+  color: var(--plum);
   border-radius: 50%;
   display: grid;
   place-items: center;
 }
-.demo-card {
+.payment-card {
   background:
     radial-gradient(ellipse at 115% 120%, #ff9a65 5%, #e24558 39%, transparent 39.5%),
     linear-gradient(125deg, #55123d, #a91d44);
@@ -136,33 +142,54 @@
   border-radius: 18px;
   line-height: 1.4;
 }
-.demo-card div {
+.payment-card div {
   display: flex;
   justify-content: space-between;
 }
-.demo-card strong,
-.pay-done strong {
+.payment-card strong {
   display: block;
   font-size: 30px;
-  margin: 15px 0;
+  margin: 15px 0 0;
 }
-.demo-card span {
-  letter-spacing: 0.08em;
+.pay-close:hover:enabled {
+  background: #eee6f3;
 }
-.pay-dialog .delivery-options {
-  grid-template-columns: 1fr 1fr;
-  margin-bottom: 21px;
-}
-.pay-dialog .delivery-options button {
-  padding: 10px 6px;
-  font-size: 14px;
+.pay-close:focus-visible {
+  outline-offset: 2px;
 }
 .pay-done {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   text-align: center;
-  padding-top: 18px;
+  padding-top: 12px;
+  gap: 12px;
 }
 .pay-done svg {
   color: #13805e;
+  flex-shrink: 0;
+}
+.pay-dialog .pay-done h2 {
+  display: block;
+}
+.pay-dialog .pay-done h2,
+.pay-dialog .pay-done strong,
+.pay-dialog .pay-done p {
+  width: 100%;
+  margin: 0;
+  text-align: center;
+}
+.pay-done strong {
+  font-size: clamp(26px, 7vw, 32px);
+  line-height: 1.15;
+}
+.pay-dialog .pay-done p {
+  color: var(--muted);
+  max-width: 32ch;
+  text-wrap: balance;
+}
+.pay-done .button {
+  margin-top: 8px;
 }
 @media (max-width: 540px) {
   .event-times,
@@ -481,4 +508,25 @@
   .session-form label:not(.checkbox, .session-host) {
     flex-basis: 75px;
   }
+}
+
+.ticket-actions {
+  display: grid;
+  gap: 8px;
+  justify-items: end;
+}
+@media (max-width: 760px) {
+  .ticket-actions {
+    grid-column: 2;
+    grid-row: 2;
+  }
+}
+
+.restart-booking {
+  float: right;
+  font-size: 14px;
+  margin: 0 0 5px 8px;
+}
+.wizard-step-heading:has(.restart-booking) h1 {
+  clear: both;
 }

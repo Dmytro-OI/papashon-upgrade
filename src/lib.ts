@@ -109,10 +109,11 @@ export const dateLabel = (d: string) =>
     year: 'numeric',
   });
 export function paymentLabel(o: Order) {
-  if (o.refund === 'pending') return 'Потрібне повернення';
-  if (o.refund === 'done') return 'Кошти повернено';
+  if (o.refund === 'pending')
+    return o.demo_paid_at ? 'Потрібне закриття оплати' : 'Потрібне повернення';
+  if (o.refund === 'done') return o.demo_paid_at ? 'Оплату скасовано' : 'Кошти повернено';
   if (!o.total || ['rejected', 'cancelled'].includes(o.status)) return 'Без оплати';
-  if (o.paid && o.demo_paid_at) return 'Оплачено · демо';
+  if (o.paid && o.demo_paid_at) return 'Оплату позначено';
   return o.paid ? 'Оплачено' : 'Не оплачено';
 }
 export class ApiError extends Error {
@@ -160,20 +161,23 @@ export const send = (method: string, body?: unknown) => ({
   body: body === undefined ? undefined : JSON.stringify(body),
 });
 export const unit = (s: Service) =>
-  s.id === 'facepaint'
-    ? ' / дитина'
-    : ['animators', 'private'].includes(s.category)
-      ? ' за програму'
-      : s.kind === 'daily'
-        ? ' / квиток'
-        : s.kind === 'session'
-          ? ' / особа'
-          : s.kind === 'extra'
-            ? ' / шт.'
-            : ` / ${s.duration / 60} год`;
+  s.id === 'balloons'
+    ? ' / набір із 10 шт.'
+    : s.id === 'facepaint'
+      ? ' / дитина'
+      : ['animators', 'private'].includes(s.category)
+        ? ' за програму'
+        : s.kind === 'daily'
+          ? ' / квиток'
+          : s.kind === 'session'
+            ? ' / особа'
+            : s.kind === 'extra'
+              ? ' / шт.'
+              : ` / ${s.duration / 60} год`;
 
 const plurals = new Intl.PluralRules('uk-UA');
 const forms = {
+  sets: ['набір', 'набори', 'наборів'],
   guests: ['гість', 'гості', 'гостей'],
   children: ['дитина', 'дитини', 'дітей'],
   adults: ['дорослий', 'дорослих', 'дорослих'],

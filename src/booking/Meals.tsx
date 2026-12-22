@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Plus, Minus, Check, UtensilsCrossed, Clock3 } from 'lucide-react';
 import { Item, Service, money, deliveryLabel } from '../lib';
-import { clockAdd, within } from './model';
+import { clockAdd, programmeIds, within } from './model';
 
 export function Quantity({
   value,
@@ -104,7 +104,9 @@ export default function Meals({
       times.push(time);
   const serveTime =
     selected[0]?.start || (times.includes(preferredTime) ? preferredTime : place?.start) || '';
-  const away = items.find((i) => i.kind === 'session' && within(serveTime, i));
+  const activities = items.filter((i) => programmeIds.includes(i.service_id));
+  const during = activities.find((i) => within(serveTime, i));
+  const breakTime = times.find((time) => !activities.some((i) => within(time, i)));
   const mealValid =
     !!place &&
     selected.every(
@@ -139,9 +141,8 @@ export default function Meals({
               kind: 'extra',
               quantity,
               price: previous?.price ?? s.price,
-              start:
-                serveTime && place && within(serveTime, place) ? serveTime : (place?.start ?? ''),
-              parent_group: place?.group_key || place?.service_id || '',
+              start: serveTime,
+              parent_group: selected[0]?.parent_group || place.group_key || place.service_id,
               participants: 1,
               duration: 0,
             },
@@ -157,14 +158,16 @@ export default function Meals({
           <span className="small-label">ЗА БАЖАННЯМ</span>
           <h2>
             <UtensilsCrossed size={23} />
-            {game ? 'Їжа й напої під час гри' : 'Частування'}
+            {game ? 'Їжа й напої' : 'Частування'}
           </h2>
           <p>
-            {game
-              ? 'Подамо до вашої доріжки або в зону більярду. Столик у кафе бронювати не потрібно.'
-              : place?.service_id === 'table'
-                ? 'Можна замовити зараз або обрати страви вже у кафе.'
-                : 'Столи вже є у вашій кімнаті. Додайте страви до спільного рахунку.'}
+            {stops.length > 1
+              ? 'Оберіть спільне місце й час подачі для всіх страв.'
+              : game
+                ? 'Подамо до вашої доріжки або в зону більярду. Столик у кафе бронювати не потрібно.'
+                : place?.service_id === 'table'
+                  ? 'Можна замовити зараз або обрати страви вже у кафе.'
+                  : 'Столи вже є у вашій кімнаті. Додайте страви до спільного рахунку.'}
           </p>
         </div>
         {!alwaysOpen && (
@@ -211,7 +214,7 @@ export default function Meals({
                 Коли подати частування?
               </span>
               <select
-                value={times.includes(serveTime) ? serveTime : ''}
+                value={mealValid && times.includes(serveTime) ? serveTime : ''}
                 onChange={(e) => setTime(e.target.value)}
               >
                 <option value="" disabled>
@@ -224,17 +227,23 @@ export default function Meals({
                 ))}
               </select>
             </label>
-            {away && mealValid && (
+            {during && mealValid && (
               <p className="hours-note" role="status">
-                О {serveTime} діти будуть на загальному сеансі «{away.name}». Для спільного
-                частування виберіть інший час.
+                О {serveTime} діти будуть{' '}
+                {during.kind === 'session' ? 'на загальному сеансі' : 'на програмі'} «{during.name}»
+                до {during.end}.{' '}
+                {breakTime && (
+                  <button className="link-button" onClick={() => setTime(breakTime)}>
+                    Подати у вільний час о {breakTime}
+                  </button>
+                )}
               </p>
             )}
             {selected.length > 0 && !mealValid && (
               <div className="field-message error-message">
-                Місце або час змінилися.{' '}
-                <button className="link-button" onClick={() => setTime(place.start)}>
-                  Подати о {place.start} · {deliveryLabel(place.service_id)}
+                Попередня подача о {serveTime} більше не підходить. Оберіть час для всіх страв.{' '}
+                <button className="link-button" onClick={() => setTime(breakTime ?? place.start)}>
+                  Подати о {breakTime ?? place.start} · {deliveryLabel(place.service_id)}
                 </button>
               </div>
             )}
@@ -287,7 +296,7 @@ export function CelebrationExtras({
   children: number;
   onChange: (items: Item[]) => void;
 }) {
-  const facepaint = items.find((i) => i.service_id === 'facepaint');
+  const extras = services.filter((s) => s.kind === 'extra' && s.category !== 'food');
   const changeQuantity = (service: Service, quantity: number) => {
     const previous = items.find((i) => i.service_id === service.id);
     onChange([
@@ -313,59 +322,60 @@ export function CelebrationExtras({
     <section className="celebration-details">
       <h3>Маленькі деталі свята</h3>
       <div className="decor-options">
-        {services
-          .filter((s) => s.kind === 'extra' && s.category !== 'food')
-          .map((s) => {
-            const old = items.find((i) => i.service_id === s.id);
-            return (
-              <button
-                key={s.id}
-                className={old ? 'selected' : ''}
-                aria-pressed={!!old}
-                disabled={s.id === 'facepaint' && children === 0 && !old}
-                onClick={() => changeQuantity(s, old ? 0 : s.id === 'facepaint' ? children : 1)}
-              >
-                <span className="decor-check">
-                  {old ? <Check size={15} /> : <Plus size={15} />}
-                </span>
-                <span>
-                  <strong>{s.name}</strong>
-                  <small>
-                    {money(old?.price ?? s.price)}
-                    {s.id === 'facepaint' && ' / дитина'}
-                  </small>
-                  {s.id === 'facepaint' && !children && (
-                    <small>Вкажіть дітей на першому кроці.</small>
-                  )}
-                </span>
-              </button>
-            );
-          })}
+        {extras.map((s) => {
+          const old = items.find((i) => i.service_id === s.id);
+          return (
+            <button
+              key={s.id}
+              className={old ? 'selected' : ''}
+              aria-pressed={!!old}
+              disabled={s.id === 'facepaint' && children === 0 && !old}
+              onClick={() => changeQuantity(s, old ? 0 : s.id === 'facepaint' ? children : 1)}
+            >
+              <span className="decor-check">{old ? <Check size={15} /> : <Plus size={15} />}</span>
+              <span>
+                <strong>{s.name}</strong>
+                <small>
+                  {money(old?.price ?? s.price)}
+                  {s.id === 'facepaint' && ' / дитина'}
+                  {s.id === 'balloons' && ' / набір із 10 шт.'}
+                </small>
+                {s.id === 'facepaint' && !children && (
+                  <small>Вкажіть дітей на першому кроці.</small>
+                )}
+              </span>
+            </button>
+          );
+        })}
       </div>
-      {facepaint && children > 0 && (
-        <div className="facepaint-quantity">
-          <div>
-            <strong>Для скількох дітей потрібен аквагрим?</strong>
-            <small>
-              {facepaint.quantity} × {money(facepaint.price ?? 0)} ={' '}
-              <b>{money((facepaint.price ?? 0) * facepaint.quantity)}</b>
-            </small>
+      {extras.map((service) => {
+        const item = items.find((i) => i.service_id === service.id);
+        const isPaint = service.id === 'facepaint';
+        if (!item || (isPaint && !children) || (!isPaint && service.id !== 'balloons')) return null;
+        const price = item.price ?? service.price;
+        return (
+          <div key={service.id} className={isPaint ? 'facepaint-quantity' : 'balloon-quantity'}>
+            <div>
+              <strong>
+                {isPaint
+                  ? 'Для скількох дітей потрібен аквагрим?'
+                  : 'Скільки наборів кульок додати?'}
+              </strong>
+              <small>
+                {!isPaint && item.quantity * 10 + ' кульок · '}
+                {item.quantity} × {money(price)} = <b>{money(price * item.quantity)}</b>
+              </small>
+            </div>
+            <Quantity
+              min={1}
+              max={isPaint ? children : 120}
+              label={isPaint ? 'Дітей на аквагрим' : 'Наборів кульок'}
+              value={item.quantity}
+              onChange={(quantity) => changeQuantity(service, quantity)}
+            />
           </div>
-          <Quantity
-            min={1}
-            max={children}
-            label="Дітей на аквагрим"
-            value={facepaint.quantity}
-            onChange={(quantity) =>
-              onChange(
-                items.map((i) =>
-                  i === facepaint ? { ...i, quantity, participants: quantity } : i,
-                ),
-              )
-            }
-          />
-        </div>
-      )}
+        );
+      })}
     </section>
   );
 }

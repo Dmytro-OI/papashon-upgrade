@@ -9,10 +9,10 @@ const multi = (sid) => ['bowling', 'billiards', 'table'].includes(sid);
 
 const sports = ['bowling', 'billiards'];
 const rooms = ['lego', 'mavka', 'heroes'];
-const flexible = (id) => sports.includes(id) || rooms.includes(id);
+const flexible = (id) => multi(id) || rooms.includes(id);
 function checkDuration(id, duration) {
   const game = sports.includes(id);
-  const min = game ? 30 : 60;
+  const min = rooms.includes(id) ? 60 : 30;
   if (
     !Number.isInteger(duration) ||
     duration < min ||
@@ -22,7 +22,9 @@ function checkDuration(id, duration) {
     fail(
       game
         ? 'Тривалість гри від 30 хв до 4 год із кроком 30 хв.'
-        : 'Мінімальна оренда кімнати — 1 година, крок 30 хв.',
+        : id === 'table'
+          ? 'Мінімальний час бронювання столика — 30 хв, крок 30 хв.'
+          : 'Мінімальна оренда кімнати — 1 година, крок 30 хв.',
     );
 }
 const food = ['pizza', 'fries', 'lemonade', 'cake'];
@@ -42,10 +44,19 @@ function validateSelection(type, items, guests, children) {
   if (items.some((i) => !allowed[type].includes(i.service_id)))
     fail('Ця послуга не входить до вибраного виду бронювання.');
   const tickets = items.filter((i) => ticketIds.includes(i.service_id));
-  if (type === 'tickets' && tickets.length !== 1)
-    fail('Оберіть один вид квитків і вкажіть кількість.');
   if (new Set(tickets.map((i) => i.session_id ?? i.service_id)).size !== tickets.length)
     fail('Квитки на один сеанс або вхід до парку додайте однією позицією.');
+  if (type === 'tickets') {
+    const park = byId('kids')[0];
+    const sessions = tickets
+      .filter((i) => i.kind === 'session')
+      .sort((a, b) => a.start.localeCompare(b.start));
+    if (park && sessions.some((i) => i.start < park.start))
+      fail('Оберіть сеанс після прибуття до парку.');
+    if (sessions.some((item, n) => n > 0 && item.start < sessions[n - 1].end))
+      fail('Оберіть сеанси, які не перетинаються в часі.');
+  }
+  if (byId('balloons').length > 1) fail('Вкажіть кількість наборів кульок однією позицією.');
   if (tickets.some((i) => i.quantity > guests))
     fail('Квитків не може бути більше, ніж гостей у вашому візиті.');
   if (byId('kids').some((i) => i.quantity > children))

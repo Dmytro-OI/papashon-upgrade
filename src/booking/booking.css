@@ -1030,7 +1030,8 @@
   opacity: 0.65;
   cursor: default;
 }
-.facepaint-quantity {
+.facepaint-quantity,
+.balloon-quantity {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1042,16 +1043,19 @@
   border-radius: 9px;
   background: #fff;
 }
-.facepaint-quantity strong {
+.facepaint-quantity strong,
+.balloon-quantity strong {
   display: block;
   font-size: 14px;
 }
-.facepaint-quantity small {
+.facepaint-quantity small,
+.balloon-quantity small {
   display: block;
   color: var(--muted);
   margin-top: 6px;
 }
-.facepaint-quantity b {
+.facepaint-quantity b,
+.balloon-quantity b {
   color: var(--plum);
 }
 .decor-options > button.selected {

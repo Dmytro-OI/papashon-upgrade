@@ -112,19 +112,6 @@ export default function Login() {
             {register ? 'Увійти' : 'Зареєструватися'}
           </button>
         </p>
-        <details className="demo-logins">
-          <summary>Демо-доступ для перевірки</summary>
-          <p>
-            Клієнт: client@papashon.demo
-            <br />
-            Пароль: Client2026!
-          </p>
-          <p>
-            Адміністратор: admin@papashon.demo
-            <br />
-            Пароль: Admin2026!
-          </p>
-        </details>
       </div>
     </main>
   );

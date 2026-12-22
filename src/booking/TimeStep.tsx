@@ -86,6 +86,7 @@ export default function TimeStep({
           date={draft.date}
           participants={isSports ? draft.participants : draft.guests}
           duration={isSports ? draft.duration : undefined}
+          busyTimes={service.kind === 'session' ? draft.items.slice(1) : []}
           quantity={flow === 'tickets' ? draft.tickets : 1}
           excludeId={editId}
           selected={primary}

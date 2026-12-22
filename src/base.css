@@ -303,16 +303,6 @@ label.checkbox {
   font-weight: 700;
   padding: 3px;
 }
-.demo-logins {
-  margin-top: 30px;
-  border-top: 1px solid var(--line);
-  padding-top: 15px;
-  color: var(--muted);
-  line-height: 1.8;
-}
-.demo-logins summary {
-  cursor: pointer;
-}
 .error {
   border: 1px solid #efb1ad;
   background: #fff0ef;

@@ -73,11 +73,6 @@ export default function CheckoutAccount({ customer, register, setRegister }: Pro
               placeholder={register ? 'Придумайте пароль від 8 символів' : 'Ваш пароль'}
             />
           </label>
-          <details className="demo-logins">
-            <summary>Демо-доступ</summary>
-            <p>client@papashon.demo · Client2026!</p>
-            <p>admin@papashon.demo · Admin2026!</p>
-          </details>
         </div>
       )}
     </>

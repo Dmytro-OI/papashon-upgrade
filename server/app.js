@@ -215,10 +215,10 @@ export function createApp(store) {
       checkSchedule(o.id);
       if (req.body.total !== o.total) fail('Сума змінилася. Перегляньте оновлений рахунок.', 409);
       if (req.body.card === 'declined')
-        fail('Демооперацію відхилено. Оберіть іншу тестову картку.', 402);
-      if (req.body.card !== 'approved') fail('Оберіть тестову картку.');
+        fail('Операцію відхилено. Спробуйте ще раз.', 402);
+      if (req.body.card !== 'approved') fail('Оберіть дію для оплати.');
       run('UPDATE orders SET paid=1,demo_paid_at=CURRENT_TIMESTAMP WHERE id=?', id);
-      notify(o.user_id, id, 'Демооплату проведено. Реальні кошти не списано.');
+      notify(o.user_id, id, 'Оплату позначено. Кошти не списано.');
       return store.getOrder(id);
     });
     res.json(order);
@@ -330,7 +330,7 @@ export function createApp(store) {
           o.user_id,
           o.id,
           o.demo_paid_at
-            ? 'Адміністратор підтвердив тестове повернення.'
+            ? 'Адміністратор підтвердив повернення в обліку.'
             : 'Адміністратор відзначив повернення коштів.',
         );
       }
@@ -340,7 +340,7 @@ export function createApp(store) {
         if (['rejected', 'cancelled'].includes(status ?? o.status))
           fail('Не можна змінити оплату закритої заявки.');
         if (o.demo_paid_at)
-          fail('Демооплату вже проведено. Для повернення скасуйте замовлення.', 409);
+          fail('Оплату вже позначено. Для повернення скасуйте замовлення.', 409);
         run('UPDATE orders SET paid=? WHERE id=?', paid ? 1 : 0, o.id);
         notify(o.user_id, o.id, paid ? 'Оплату замовлення відзначено.' : 'Позначку оплати знято.');
       }

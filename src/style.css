@@ -689,13 +689,6 @@ textarea:focus-visible {
 .login-form h1 {
   font-size: 40px;
 }
-.demo-logins {
-  font-size: 12px;
-}
-.demo-logins p {
-  font-size: 12px;
-}
-
 @media (max-width: 1200px) {
   .container {
     width: calc(100% - 60px);
@@ -1831,12 +1824,6 @@ textarea:focus-visible {
     font-size: 13px;
   }
   .checkout-conflict .outline-button {
-    font-size: 13px;
-  }
-  .demo-logins {
-    font-size: 13px;
-  }
-  .demo-logins p {
     font-size: 13px;
   }
   .modal-backdrop {

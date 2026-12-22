@@ -12,7 +12,6 @@ export default function DemoPayment({
   reload: () => Promise<void>;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [card, setCard] = useState('approved');
   const [amount, setAmount] = useState(order.total);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -20,7 +19,7 @@ export default function DemoPayment({
   if (!order.total || order.refund !== 'none') return null;
   if (order.paid && !success) return null;
   if (order.status === 'pending')
-    return <p className="muted">Демооплата стане доступною після підтвердження заявки.</p>;
+    return <p className="muted">Підтвердження оплати доступне після підтвердження заявки.</p>;
   if (order.status !== 'confirmed') return null;
   async function pay() {
     if (busy) return;
@@ -29,7 +28,7 @@ export default function DemoPayment({
     try {
       const result = await api<Order>(
         '/orders/' + order.id + '/demo-payment',
-        send('POST', { card, total: amount }),
+        send('POST', { card: 'approved', total: amount }),
       );
       setSuccess(true);
       onPaid(result);
@@ -48,13 +47,12 @@ export default function DemoPayment({
           className="button full pay-open"
           onClick={() => {
             setAmount(order.total);
-            setCard('approved');
             setError('');
             dialog.current?.showModal();
           }}
         >
           <CreditCard size={18} />
-          Оплатити · демо
+          Оплата
         </button>
       )}
       <dialog
@@ -77,49 +75,31 @@ export default function DemoPayment({
         <div className="eyebrow">PAPASHON · №{order.id}</div>
         {success ? (
           <div role="status" className="pay-done">
-            <CheckCircle2 size={54} />
-            <h2 id="pay-title">Оплату проведено</h2>
+            <CheckCircle2 size={52} aria-hidden="true" />
+            <h2 id="pay-title">Оплату позначено</h2>
             <strong>{money(amount)}</strong>
-            <p>Це демонстрація. Кошти не списувалися.</p>
+            <p>Статус замовлення оновлено. Кошти не списано.</p>
             <button className="button full" onClick={() => dialog.current?.close()}>
               До замовлення
             </button>
           </div>
         ) : (
           <>
-            <h2 id="pay-title">Демооплата</h2>
-            <div className="demo-card">
+            <h2 id="pay-title">Оплата замовлення</h2>
+            <div className="payment-card">
               <div>
-                Тестова картка <CreditCard />
+                Сума до оплати <CreditCard />
               </div>
               <strong>{money(amount)}</strong>
-              <span>
-                •••• &nbsp; •••• &nbsp; •••• &nbsp; {card === 'approved' ? '4242' : '0002'}
-              </span>
             </div>
-            <p>Реальні кошти не списуються. Оберіть сценарій для тестової картки.</p>
-            <div className="delivery-options">
-              {['approved', 'declined'].map((option) => (
-                <button
-                  key={option}
-                  disabled={busy}
-                  onClick={() => {
-                    setCard(option);
-                    setError('');
-                  }}
-                  aria-pressed={option === card}
-                >
-                  {option === 'approved' ? 'Успішна оплата' : 'Відмова банку'}
-                </button>
-              ))}
-            </div>
+            <p>Підтвердьте статус оплати замовлення. Кошти не списуються.</p>
             {amount !== order.total ? (
               <p role="alert">Сума змінилася. Закрийте вікно й перевірте рахунок.</p>
             ) : (
               error && <p role="alert">{error}</p>
             )}
             <button className="button full" disabled={busy || amount !== order.total} onClick={pay}>
-              {busy ? 'Обробляємо…' : 'Оплатити ' + money(amount)}
+              {busy ? 'Обробляємо…' : 'Підтвердити оплату'}
             </button>
           </>
         )}

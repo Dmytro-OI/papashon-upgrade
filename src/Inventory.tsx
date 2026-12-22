@@ -11,7 +11,7 @@ export function ServiceManager({ data, busy, mutate, setEdit }: Props) {
   return (
     <>
       <section className="panel">
-        <h2>Каталог і демонстраційні тарифи</h2>
+        <h2>Каталог і тарифи</h2>
         <p className="muted">
           Нові тарифи застосовуються до нових позицій. Ціни в наявних замовленнях зберігаються.
         </p>
