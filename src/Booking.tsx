@@ -161,11 +161,13 @@ function Wizard({
       (s) =>
         s.id === draft.service_id &&
         primaryIds(flow).includes(s.id) &&
-        (flow !== 'party' || (s.max_group_capacity ?? s.capacity) >= draft.guests),
+        (flow !== 'party' || (s.max_group_capacity ?? s.capacity) >= draft.guests || demoPaid),
     ) ??
     services.find((s) =>
       flow === 'party'
-        ? s.category === 'rooms' && (s.max_group_capacity ?? s.capacity) >= draft.guests
+        ? !demoPaid &&
+          s.category === 'rooms' &&
+          (s.max_group_capacity ?? s.capacity) >= draft.guests
         : flow === 'tickets' && ['session', 'daily'].includes(s.kind),
     );
   const pendingAddon = services.find((s) => s.id === addon);
@@ -232,6 +234,20 @@ function Wizard({
     flow !== 'party' ||
     draft.items.filter((i) => i.service_id === 'kids').reduce((n, i) => n + i.quantity, 0) <=
       draft.children;
+  const unavailableExtras = draft.items.filter(
+    (i) => !mainIds.includes(i.service_id) && !services.some((s) => s.id === i.service_id),
+  );
+  const requiredChildren =
+    flow === 'party'
+      ? Math.max(
+          0,
+          ...draft.items
+            .filter((i) =>
+              ['kids', 'facepaint', 'show', 'workshop', ...privateIds].includes(i.service_id),
+            )
+            .map((i) => (i.kind === 'resource' ? (i.participants ?? 0) : i.quantity)),
+        )
+      : 0;
   const mealValid =
     !mealItems.length ||
     mealItems.every(
@@ -288,6 +304,7 @@ function Wizard({
         setDraft({
           ...newDraft(f),
           booking_type: (o.booking_type ?? 'legacy') as Draft['booking_type'],
+          expectedRevision: o.revision,
           date: o.date,
           guests: o.guests,
           children: o.children ?? 0,
@@ -339,7 +356,7 @@ function Wizard({
       alive = false;
     };
   }, [editId, user?.id]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!draft.items.length || !primary.length || !draft.date) {
       setQuote(null);
       setQuoteError('');
@@ -371,7 +388,16 @@ function Wizard({
       alive = false;
       clearTimeout(timer);
     };
-  }, [draft.date, draft.guests, draft.children, draft.booking_type, draft.items, editId, revision]);
+  }, [
+    draft.date,
+    draft.guests,
+    draft.children,
+    draft.booking_type,
+    draft.expectedRevision,
+    draft.items,
+    editId,
+    revision,
+  ]);
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
     document.querySelector('.wizard-body')?.scrollIntoView({ block: 'start', behavior: 'instant' });
@@ -465,6 +491,7 @@ function Wizard({
         draft.guests >= 1 &&
         draft.guests <= 120 &&
         (flow !== 'cafe' || draft.guests <= cafeLimit) &&
+        draft.children >= requiredChildren &&
         (!isSports ||
           (draft.participants >= 1 &&
             draft.participants <= Math.min(draft.guests, service.max_group_capacity ?? 0))) &&
@@ -679,8 +706,8 @@ function Wizard({
           <ErrorBox error={error} />
           {demoPaid && (
             <p className="quiet-note">
-              Перенесення після підтвердження оплати. Збережіть склад замовлення, тривалість і
-              вартість.
+              Перенесення після підтвердження оплати. Можна змінити дату й час, зберігаючи склад
+              замовлення, гостей, тривалість і вартість.
             </p>
           )}
           {initializing ? (
@@ -694,6 +721,36 @@ function Wizard({
                     : 'Цей варіант зараз недоступний. Оберіть інший вид відпочинку.'}
                 </p>
               )}
+              {stage === 0 && requiredChildren > draft.children && (
+                <p className="field-message error-message" role="alert">
+                  У збереженому замовленні вже є дитячі послуги для{' '}
+                  {countLabel(requiredChildren, 'children')}. Уточніть кількість дітей, щоб
+                  перевірити замовлення.
+                </p>
+              )}
+              {unavailableExtras.length > 0 && (
+                <div className="field-message error-message">
+                  <p>
+                    Деякі послуги більше недоступні.{' '}
+                    {demoPaid
+                      ? 'Перенесення потребує уточнення з адміністратором.'
+                      : 'Приберіть їх перед збереженням.'}
+                  </p>
+                  {unavailableExtras.map((item, n) => (
+                    <div key={item.id ?? n} className="row-between">
+                      <span>{item.name ?? item.service_id}</span>
+                      {!demoPaid && (
+                        <button
+                          className="link-button"
+                          onClick={() => setItems(draft.items.filter((i) => i !== item))}
+                        >
+                          Прибрати
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
               {pendingAddon && stage < 2 && (
                 <p className="quiet-note">
                   {pendingAddon.name} · {money(pendingAddon.price)}
@@ -706,6 +763,7 @@ function Wizard({
               )}
               {stage === 0 && (
                 <VisitStep
+                  paid={demoPaid}
                   editId={editId}
                   onTicketIssue={setTicketIssue}
                   draft={draft}
@@ -716,6 +774,7 @@ function Wizard({
               )}
               {stage === 1 && service && (
                 <TimeStep
+                  paid={demoPaid}
                   draft={draft}
                   service={service}
                   flow={flow}
@@ -734,6 +793,7 @@ function Wizard({
               )}
               {stage === 1 && flow === 'tickets' && primary.length > 0 && (
                 <TicketEvents
+                  paid={demoPaid}
                   draft={draft}
                   editId={editId}
                   onEditing={setEditingProgramme}
@@ -744,6 +804,7 @@ function Wizard({
                 <div className="wizard-section addons-step">
                   {flow === 'party' && (
                     <PartyOptions
+                      paid={demoPaid}
                       draft={draft}
                       editId={editId}
                       primary={primary}
@@ -757,6 +818,7 @@ function Wizard({
                   )}
                   {flow === 'cafe' && (
                     <Meals
+                      paid={demoPaid}
                       services={services}
                       items={draft.items}
                       places={places}
@@ -767,6 +829,7 @@ function Wizard({
                   {isSports && (
                     <>
                       <Meals
+                        paid={demoPaid}
                         services={services}
                         items={draft.items}
                         places={places}
@@ -792,7 +855,7 @@ function Wizard({
                             </div>
                             <button
                               className="outline-button"
-                              disabled={!secondRequested && remainingAfterGame < 30}
+                              disabled={demoPaid || (!secondRequested && remainingAfterGame < 30)}
                               onClick={toggleSecond}
                             >
                               {secondRequested ? 'Прибрати другу гру' : 'Додати гру'}
@@ -811,6 +874,7 @@ function Wizard({
                                   </div>
                                   <Quantity
                                     label="Учасників другої гри"
+                                    disabled={demoPaid}
                                     min={1}
                                     max={Math.min(otherLimit, draft.guests)}
                                     value={Math.min(
@@ -824,7 +888,8 @@ function Wizard({
                                 <label>
                                   Тривалість другої гри
                                   <select
-                                    value={gameDuration}
+                                    value={demoPaid ? secondDuration : gameDuration}
+                                    disabled={demoPaid}
                                     onChange={(e) => setSecondDuration(Number(e.target.value))}
                                   >
                                     {gameLengths.map((n) => (
@@ -842,7 +907,8 @@ function Wizard({
                                     secondaryParticipants,
                                     draft.guests,
                                   )}
-                                  duration={gameDuration}
+                                  duration={demoPaid ? secondDuration : gameDuration}
+                                  paid={demoPaid}
                                   excludeId={editId}
                                   selected={secondary}
                                   window={{ start: primaryEnd, end: settings.closes }}
@@ -878,8 +944,9 @@ function Wizard({
                             <button
                               className={cafeRequested ? 'outline-button' : 'button secondary'}
                               disabled={
-                                !cafeRequested &&
-                                (awaitingGame || draft.guests > cafeLimit || !timeForCafe)
+                                demoPaid ||
+                                (!cafeRequested &&
+                                  (awaitingGame || draft.guests > cafeLimit || !timeForCafe))
                               }
                               onClick={toggleCafe}
                             >
@@ -895,6 +962,7 @@ function Wizard({
                                 participants={draft.guests}
                                 excludeId={editId}
                                 selected={tableItems}
+                                paid={demoPaid}
                                 window={{ start: diningStart, end: settings.closes }}
                                 onSelect={(items) => replaceGroup(['table'], items)}
                                 onValidity={setCafeValid}
@@ -971,6 +1039,13 @@ function Wizard({
                         <p>{quoteError}</p>
                         <button type="button" className="outline-button" onClick={() => go(1)}>
                           Перевірити час
+                        </button>
+                        <button
+                          type="button"
+                          className="link-button"
+                          onClick={() => recheck((n) => n + 1)}
+                        >
+                          Повторити перевірку
                         </button>
                       </div>
                     </div>

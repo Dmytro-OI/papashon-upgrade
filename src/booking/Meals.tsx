@@ -9,32 +9,36 @@ export function Quantity({
   min = 0,
   max = 120,
   label,
+  disabled = false,
 }: {
   value: number;
   onChange: (n: number) => void;
   min?: number;
   max?: number;
   label: string;
+  disabled?: boolean;
 }) {
   const [text, setText] = useState(String(value));
   useEffect(() => setText(String(value)), [value]);
   const commit = () => {
     const number = text.trim() === '' ? value : Number(text);
     const next = Number.isFinite(number) ? Math.min(max, Math.max(min, Math.round(number))) : value;
-    setText(String(next));
-    if (value !== next) onChange(next);
+    setText(String(value));
+    if (!disabled && value !== next) onChange(next);
   };
   return (
     <div className="quantity-control">
       <button
         aria-label={'Зменшити: ' + label}
-        disabled={value <= min}
+        type="button"
+        disabled={disabled || value <= min}
         onClick={() => onChange(value - 1)}
       >
         <Minus size={15} />
       </button>
       <input
         type="number"
+        disabled={disabled}
         inputMode="numeric"
         aria-label={label}
         min={min}
@@ -49,7 +53,8 @@ export function Quantity({
       />
       <button
         aria-label={'Збільшити: ' + label}
-        disabled={value >= max}
+        type="button"
+        disabled={disabled || value >= max}
         onClick={() => onChange(value + 1)}
       >
         <Plus size={15} />
@@ -64,12 +69,14 @@ export default function Meals({
   places,
   onChange,
   alwaysOpen = false,
+  paid = false,
 }: {
   services: Service[];
   items: Item[];
   places: Item[];
   onChange: (items: Item[]) => void;
   alwaysOpen?: boolean;
+  paid?: boolean;
 }) {
   const food = services.filter((s) => s.category === 'food');
   const selected = items.filter((i) => food.some((s) => s.id === i.service_id));
@@ -263,13 +270,14 @@ export default function Meals({
                     <Quantity
                       label={'Кількість: ' + s.name}
                       value={quantity}
+                      disabled={paid}
                       onChange={(n) => setQuantity(s, n)}
                     />
                   </article>
                 );
               })}
             </div>
-            {selected.length > 0 && (
+            {!paid && selected.length > 0 && (
               <button
                 className="text-link subtle"
                 onClick={() =>
@@ -290,10 +298,12 @@ export function CelebrationExtras({
   items,
   children,
   onChange,
+  paid = false,
 }: {
   services: Service[];
   items: Item[];
   children: number;
+  paid?: boolean;
   onChange: (items: Item[]) => void;
 }) {
   const extras = services.filter((s) => s.kind === 'extra' && s.category !== 'food');
@@ -329,7 +339,7 @@ export function CelebrationExtras({
               key={s.id}
               className={old ? 'selected' : ''}
               aria-pressed={!!old}
-              disabled={s.id === 'facepaint' && children === 0 && !old}
+              disabled={paid || (s.id === 'facepaint' && children === 0 && !old)}
               onClick={() => changeQuantity(s, old ? 0 : s.id === 'facepaint' ? children : 1)}
             >
               <span className="decor-check">{old ? <Check size={15} /> : <Plus size={15} />}</span>
@@ -371,6 +381,7 @@ export function CelebrationExtras({
               max={isPaint ? children : 120}
               label={isPaint ? 'Дітей на аквагрим' : 'Наборів кульок'}
               value={item.quantity}
+              disabled={paid}
               onChange={(quantity) => changeQuantity(service, quantity)}
             />
           </div>

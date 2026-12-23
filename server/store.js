@@ -10,6 +10,7 @@ export function hashPassword(password) {
   return `${salt}:${scryptSync(password, salt, 64).toString('hex')}`;
 }
 export function verifyPassword(password, hash) {
+  if (typeof hash !== 'string' || !/^[a-f0-9]{32}:[a-f0-9]{128}$/i.test(hash)) return false;
   const [salt, value] = hash.split(':');
   return timingSafeEqual(scryptSync(password, salt, 64), Buffer.from(value, 'hex'));
 }
@@ -60,6 +61,10 @@ export function createStore(file = ':memory:') {
  UPDATE change_requests SET status='closed' WHERE status='open' AND order_id IN (SELECT id FROM orders WHERE status IN ('completed','cancelled','rejected'));
  `);
   addColumn('orders', 'children', 'INTEGER DEFAULT 0');
+  addColumn('orders', 'revision', 'INTEGER NOT NULL DEFAULT 0');
+  db.exec(
+    'CREATE TRIGGER IF NOT EXISTS bump_order_revision AFTER UPDATE ON orders WHEN NEW.revision=OLD.revision BEGIN UPDATE orders SET revision=revision+1 WHERE id=NEW.id; END;',
+  );
   for (const [name, definition] of Object.entries({
     participants: 'INTEGER',
     duration: 'INTEGER',
@@ -263,22 +268,50 @@ export function createStore(file = ':memory:') {
     if (!old?.demo_paid_at) return;
     const lines = (items) =>
       items
-        .map((i) => [i.service_id, i.quantity, i.price, i.duration].join('|'))
+        .map((i) =>
+          [
+            i.service_id,
+            i.quantity,
+            i.price,
+            i.kind === 'daily' ? '' : i.duration,
+            i.participants ?? old.guests,
+          ].join('|'),
+        )
         .sort()
         .join(';');
-    if (old.total !== calculated.total || lines(old.items) !== lines(calculated.items))
+    if (
+      old.total !== calculated.total ||
+      old.guests !== calculated.guests ||
+      (old.children ?? 0) !== calculated.children ||
+      lines(old.items) !== lines(calculated.items)
+    )
       fail(
         'Після підтвердження оплати можна перенести візит без зміни послуг, тривалості та вартості.',
         409,
       );
   }
+  function checkRevision(old, expectedRevision) {
+    if (old && expectedRevision !== undefined && expectedRevision !== old.revision)
+      fail('Замовлення змінилося. Відкрийте його повторно.', 409);
+  }
+  function checkEditable(old) {
+    if (!old) return;
+    if (!['pending', 'confirmed'].includes(old.status))
+      fail('Це замовлення вже не можна редагувати.');
+    if (
+      old.date < kyivDate() ||
+      (old.date === kyivDate() &&
+        old.items.some((i) => i.kind !== 'extra' && i.start <= kyivTime()))
+    )
+      fail('Замовлення можна змінити лише до початку візиту.', 409);
+    if (old.paid && !old.demo_paid_at)
+      fail('Перед зміною оплаченого замовлення зніміть позначку оплати.');
+  }
   function saveOrder(uid, input, editId = 0) {
     return transaction(() => {
       const old = editId ? getOrder(editId) : null;
-      if (editId && (!old || !['pending', 'confirmed'].includes(old.status)))
-        fail('Це замовлення вже не можна редагувати.');
-      if (old?.paid && !old.demo_paid_at)
-        fail('Перед зміною оплаченого замовлення зніміть позначку оплати.');
+      checkRevision(old, input.expectedRevision);
+      checkEditable(old);
       const calculated = buildItems(input, editId);
       checkPaidChanges(old, calculated);
       if (
@@ -372,8 +405,10 @@ export function createStore(file = ':memory:') {
     expire,
     validateDate,
     buildItems(input, editId) {
+      const old = editId ? getOrder(editId) : null;
+      checkRevision(old, input.expectedRevision);
       const result = buildItems(input, editId);
-      if (editId) checkPaidChanges(getOrder(editId), result);
+      if (old) checkPaidChanges(old, result);
       return result;
     },
     saveOrder,

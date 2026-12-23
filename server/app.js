@@ -13,11 +13,31 @@ import {
 export function createApp(store) {
   const app = express();
   const { all, one, run, transaction, notify } = store;
+  const localHost = /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?$/i;
+  const sessionCookie = { httpOnly: true, sameSite: 'strict', path: '/' };
+  const idNumber = (value) => {
+    const id = Number(value);
+    if (!Number.isSafeInteger(id) || id < 1) fail('Некоректний номер запису.', 400);
+    return id;
+  };
+  const validateActive = (value) => {
+    if (![true, false, 0, 1].includes(value)) fail('Некоректний стан доступності.');
+  };
   app.disable('x-powered-by');
   app.use((req, res, next) => {
     res.set('X-Content-Type-Options', 'nosniff');
     res.set('Cache-Control', 'no-store');
-    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.headers.origin) {
+    res.set('X-Frame-Options', 'DENY');
+    res.set('Referrer-Policy', 'same-origin');
+    res.set('Content-Security-Policy',
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'");
+    if (!localHost.test(req.headers.host ?? '')) {
+      return res.status(403).json({ error: 'Сервер доступний лише локально.' });
+    }
+    const readOnly = ['GET', 'HEAD', 'OPTIONS'].includes(req.method);
+    if (!readOnly && req.headers['sec-fetch-site'] === 'cross-site')
+      return res.status(403).json({ error: 'Запит з іншого сайту заборонено.' });
+    if (!readOnly && req.headers.origin) {
       const allowed = [
         `http://${req.headers.host}`,
         'http://127.0.0.1:5173',
@@ -26,6 +46,8 @@ export function createApp(store) {
       if (!allowed.includes(req.headers.origin))
         return res.status(403).json({ error: 'Запит з іншого сайту заборонено.' });
     }
+    if (!readOnly && (Number(req.headers['content-length'] ?? 0) > 0 || req.headers['transfer-encoding']) && !req.is('application/json'))
+      return res.status(415).json({ error: 'Використовуйте формат JSON.' });
     next();
   });
   app.use(express.json({ limit: '100kb' }));
@@ -41,11 +63,11 @@ export function createApp(store) {
       .map((s) => s.trim())
       .find((s) => s.startsWith('papashon_session='))
       ?.slice(17);
-    req.sessionToken = token;
-    req.user = token
+    req.sessionToken = /^[0-9a-f]{64}$/.test(token ?? '') ? token : null;
+    req.user = req.sessionToken
       ? one(
           'SELECT u.id,u.name,u.email,u.role FROM sessions s JOIN users u ON s.user_id=u.id WHERE s.token=? AND s.expires>?',
-          tokenHash(token),
+          tokenHash(req.sessionToken),
           Date.now(),
         )
       : null;
@@ -61,27 +83,30 @@ export function createApp(store) {
     next();
   };
   const own = (req, id) => {
-    const o = store.getOrder(id);
+    const o = store.getOrder(idNumber(id));
     if (req.user.role !== 'admin' && o.user_id !== req.user.id)
       fail('Замовлення не знайдено.', 404);
     return o;
   };
-  const login = (res, user) => {
+  const login = (req, res, user) => {
     run('DELETE FROM sessions WHERE expires<=?', Date.now());
+    if (req.sessionToken) run('DELETE FROM sessions WHERE token=?', tokenHash(req.sessionToken));
     const token = randomBytes(32).toString('hex');
     run('INSERT INTO sessions VALUES(?,?,?)', tokenHash(token), user.id, Date.now() + 7 * 86400000);
     res.cookie('papashon_session', token, {
-      httpOnly: true,
-      sameSite: 'strict',
+      ...sessionCookie,
       maxAge: 7 * 86400000,
-      path: '/',
     });
     return { id: user.id, name: user.name, email: user.email, role: user.role };
   };
   const attempts = new Map();
+  const dummyPassword = hashPassword(randomBytes(32).toString('hex'));
   function throttle(req) {
     const key = req.ip;
     const now = Date.now();
+    for (const [ip, attempt] of attempts) {
+      if (now - attempt.since >= 60000) attempts.delete(ip);
+    }
     let a = attempts.get(key);
     if (!a || now - a.since > 60000) a = { since: now, count: 0 };
     a.count++;
@@ -92,7 +117,7 @@ export function createApp(store) {
   app.post('/api/auth/register', (req, res) => {
     throttle(req);
     const { name, password } = req.body;
-    const email = String(req.body.email ?? '')
+    const email = (typeof req.body.email === 'string' ? req.body.email : '')
       .trim()
       .toLowerCase();
     if (typeof name !== 'string' || name.trim().length < 2 || name.length > 80)
@@ -110,23 +135,24 @@ export function createApp(store) {
         hashPassword(password),
       ).lastInsertRowid,
     );
-    res.status(201).json({ user: login(res, one('SELECT * FROM users WHERE id=?', id)) });
+    res.status(201).json({ user: login(req, res, one('SELECT * FROM users WHERE id=?', id)) });
   });
   app.post('/api/auth/login', (req, res) => {
     throttle(req);
-    const email = String(req.body.email ?? '')
+    const email = (typeof req.body.email === 'string' ? req.body.email : '')
       .trim()
       .toLowerCase();
     const password = req.body.password;
     if (typeof password !== 'string' || password.length > 128)
       fail('Невірний email або пароль.', 401);
-    const u = one('SELECT * FROM users WHERE email=?', email);
-    if (!u || !verifyPassword(password, u.password)) fail('Невірний email або пароль.', 401);
-    res.json({ user: login(res, u) });
+    const u = email.length <= 150 ? one('SELECT * FROM users WHERE email=?', email) : null;
+    const valid = verifyPassword(password, u?.password ?? dummyPassword);
+    if (!valid || !u) fail('Невірний email або пароль.', 401);
+    res.json({ user: login(req, res, u) });
   });
   app.post('/api/auth/logout', auth, (req, res) => {
     run('DELETE FROM sessions WHERE token=?', tokenHash(req.sessionToken));
-    res.clearCookie('papashon_session', { path: '/' });
+    res.clearCookie('papashon_session', sessionCookie);
     res.json({ ok: true });
   });
   app.get('/api/catalog', (req, res) => {
@@ -166,9 +192,12 @@ export function createApp(store) {
     res.json({ services, settings: one('SELECT * FROM settings WHERE id=1') });
   });
   app.get('/api/availability', (req, res) => {
-    const exclude = Number(req.query.exclude ?? 0);
-    if (!Number.isSafeInteger(exclude) || exclude < 0) fail('Некоректний номер замовлення.');
-    if (exclude && req.user?.role !== 'admin') fail('Доступ заборонено.', 403);
+    const exclude = excludedOrder(req, req.query.exclude ?? 0);
+    const itemId = req.query.item_id === undefined ? undefined : Number(req.query.item_id);
+    if (itemId !== undefined && (!Number.isSafeInteger(itemId) || itemId < 0))
+      fail('Некоректний номер позиції.');
+    if (itemId && (!exclude || !one('SELECT id FROM order_items WHERE order_id=? AND id=? AND service_id=?', exclude, itemId, String(req.query.service_id))))
+      fail('Позиція замовлення не знайдена.', 404);
     res.json(
       store.availability(
         String(req.query.service_id),
@@ -178,16 +207,29 @@ export function createApp(store) {
         exclude,
         req.query.resource_count === undefined ? 1 : Number(req.query.resource_count),
         req.query.duration === undefined ? undefined : Number(req.query.duration),
-        req.query.item_id === undefined ? undefined : Number(req.query.item_id),
+        itemId,
       ),
     );
   });
+  function excludedOrder(req, value) {
+    if (typeof value !== 'string' && typeof value !== 'number')
+      fail('Некоректний номер замовлення.');
+    const id = Number(value);
+    if (!Number.isSafeInteger(id) || id < 0) fail('Некоректний номер замовлення.');
+    if (id) {
+      if (req.user?.role !== 'admin') fail('Доступ заборонено.', 403);
+      const order = store.getOrder(id);
+      if (!['pending', 'confirmed'].includes(order.status)) fail('Це замовлення вже не можна редагувати.', 409);
+    }
+    return id;
+  }
   app.post('/api/quote', (req, res) => {
-    if (req.body.excludeId && req.user?.role !== 'admin') fail('Доступ заборонено.', 403);
-    res.json(store.buildItems(req.body, Number(req.body.excludeId) || 0));
+    const exclude = excludedOrder(req, req.body.excludeId ?? 0);
+    res.json(store.buildItems(req.body, exclude));
   });
   const requireQuote = (req, res, next) => {
-    if (!Number.isFinite(req.body.expectedTotal) || !Array.isArray(req.body.expectedItems))
+    if (!Number.isFinite(req.body.expectedTotal) || req.body.expectedTotal < 0 ||
+      !Array.isArray(req.body.expectedItems) || req.body.expectedItems.length > 50)
       fail('Оновіть розрахунок перед надсиланням.', 409);
     next();
   };
@@ -205,7 +247,7 @@ export function createApp(store) {
   app.get('/api/orders/:id', auth, (req, res) => res.json(own(req, Number(req.params.id))));
   app.get('/api/orders/:id/invoice', auth, (req, res) => res.json(own(req, Number(req.params.id))));
   app.post('/api/orders/:id/demo-payment', auth, (req, res) => {
-    const id = Number(req.params.id);
+    const id = idNumber(req.params.id);
     const order = transaction(() => {
       const o = own(req, id);
       if (o.user_id !== req.user.id) fail('Оплатити можна лише власне замовлення.', 403);
@@ -247,8 +289,10 @@ export function createApp(store) {
       (o.date === kyivDate() && o.items.some((i) => i.kind !== 'extra' && i.start <= kyivTime()))
     )
       fail('Запит можна надіслати до початку візиту.');
-    const message = String(req.body.message ?? '').trim();
+    const message = typeof req.body.message === 'string' ? req.body.message.trim() : '';
     if (message.length < 5 || message.length > 2000) fail('Опишіть зміни: від 5 до 2000 символів.');
+    if (one("SELECT id FROM change_requests WHERE order_id=? AND status='open' AND message=?", o.id, message))
+      fail('Такий запит уже очікує опрацювання.', 409);
     run('INSERT INTO change_requests(order_id,message) VALUES(?,?)', o.id, message);
     res.status(201).json({ ok: true });
   });
@@ -277,35 +321,43 @@ export function createApp(store) {
     }),
   );
   app.get('/api/admin/calendar', (req, res) => {
-    const date = String(req.query.date);
-    store.validateDate(date);
+    const date = req.query.date;
+    if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+      isNaN(Date.parse(date)) || new Date(date + 'T12:00:00Z').toISOString().slice(0,10) !== date)
+      fail('Оберіть коректну дату.');
     res.json([
       ...all(
-        "SELECT i.*,o.id AS order_id,o.status,o.guests,u.name AS client_name FROM order_items i JOIN orders o ON i.order_id=o.id JOIN users u ON o.user_id=u.id WHERE o.date=? AND o.status IN ('pending','confirmed')",
+        "SELECT i.*,o.id AS order_id,o.status,o.guests,u.name AS client_name FROM order_items i JOIN orders o ON i.order_id=o.id JOIN users u ON o.user_id=u.id WHERE o.date=? AND o.status IN ('pending','confirmed','completed')",
         date,
       ),
       ...store
         .dailyEvents(date)
-        .filter((e) => !e.unavailable)
+        .filter((e) => date >= kyivDate() && !e.unavailable)
         .map((e) => ({ ...e, kind: 'event', id: -e.session_id })),
     ]);
   });
   app.put('/api/admin/orders/:id', requireQuote, (req, res) => {
-    if (!Number.isSafeInteger(Number(req.params.id)) || Number(req.params.id) < 1)
-      fail('Замовлення не знайдено.', 404);
-    res.json(store.saveOrder(req.user.id, req.body, Number(req.params.id)));
+    if (!Number.isSafeInteger(req.body.expectedRevision) || req.body.expectedRevision < 0)
+      fail('Замовлення змінилося. Відкрийте його повторно.', 409);
+    res.json(store.saveOrder(req.user.id, req.body, idNumber(req.params.id)));
   });
   app.patch('/api/admin/orders/:id', (req, res) => {
-    const o = store.getOrder(Number(req.params.id));
+    const o = store.getOrder(idNumber(req.params.id));
     const { status, paid } = req.body;
     transaction(() => {
-      if (status) {
+      if (status === undefined && paid === undefined && req.body.refunded !== true)
+        fail('Вкажіть дію для замовлення.');
+      if (status !== undefined) {
         const allowed = {
           pending: ['confirmed', 'rejected', 'cancelled'],
           confirmed: ['completed', 'cancelled'],
         };
-        if (!allowed[o.status]?.includes(status)) fail('Недопустима зміна статусу.');
-        if (status === 'confirmed') checkSchedule(o.id);
+        if (typeof status !== 'string' || !Object.hasOwn(allowed, o.status) || !allowed[o.status].includes(status))
+          fail('Недопустима зміна статусу.');
+        if (status === 'confirmed') {
+          checkSchedule(o.id);
+          store.buildItems(o, o.id);
+        }
         if (
           status === 'completed' &&
           (o.date > kyivDate() ||
@@ -337,10 +389,12 @@ export function createApp(store) {
       if (paid !== undefined) {
         if (paid && o.total <= 0) fail('Замовлення безкоштовне.');
         if (typeof paid !== 'boolean') fail('Некоректний статус оплати.');
-        if (['rejected', 'cancelled'].includes(status ?? o.status))
-          fail('Не можна змінити оплату закритої заявки.');
+        if (!['confirmed','completed'].includes(status ?? o.status) &&
+          !(o.status === 'pending' && status === undefined && !paid && o.paid))
+          fail('Оплату можна позначити після підтвердження заявки.', 409);
         if (o.demo_paid_at)
           fail('Оплату вже позначено. Для повернення скасуйте замовлення.', 409);
+        if (paid === !!o.paid) return;
         run('UPDATE orders SET paid=? WHERE id=?', paid ? 1 : 0, o.id);
         notify(o.user_id, o.id, paid ? 'Оплату замовлення відзначено.' : 'Позначку оплати знято.');
       }
@@ -350,7 +404,7 @@ export function createApp(store) {
   app.patch('/api/admin/requests/:id', (req, res) => {
     const r = one(
       'SELECT c.*,o.user_id FROM change_requests c JOIN orders o ON c.order_id=o.id WHERE c.id=?',
-      Number(req.params.id),
+      idNumber(req.params.id),
     );
     if (!r) fail('Запит не знайдено.', 404);
     if (r.status !== 'open') fail('Цей запит уже закрито.', 409);

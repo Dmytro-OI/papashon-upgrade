@@ -43,6 +43,7 @@ export default function Login() {
         <form
           onSubmit={async (e) => {
             e.preventDefault();
+            if (busy) return;
             setBusy(true);
             setError('');
             const data = Object.fromEntries(new FormData(e.currentTarget));
@@ -104,6 +105,7 @@ export default function Login() {
           {register ? 'Уже маєте кабінет?' : 'Ще не знайомі?'}{' '}
           <button
             className="link-button"
+            disabled={busy}
             onClick={() => {
               setRegister(!register);
               setError('');

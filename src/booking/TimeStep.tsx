@@ -14,6 +14,7 @@ type Props = {
   onValidity: (v: boolean) => void;
   onEdit: () => void;
   onRoom: (id: string) => void;
+  paid?: boolean;
 };
 export default function TimeStep({
   draft,
@@ -25,6 +26,7 @@ export default function TimeStep({
   onValidity,
   onEdit,
   onRoom,
+  paid = false,
 }: Props) {
   const { services, settings } = useApp();
   const isSports = flow === 'bowling' || flow === 'billiards';
@@ -47,7 +49,10 @@ export default function TimeStep({
             .map((s) => (
               <button
                 key={s.id}
-                disabled={(s.max_group_capacity ?? s.capacity) < draft.guests}
+                disabled={
+                  (paid && s.id !== service.id) ||
+                  (s.max_group_capacity ?? s.capacity) < draft.guests
+                }
                 className={service?.id === s.id ? 'selected' : ''}
                 aria-pressed={service?.id === s.id}
                 onClick={() => {
@@ -76,6 +81,7 @@ export default function TimeStep({
           guests={draft.guests}
           editId={editId}
           selected={primary[0]}
+          paid={paid}
           onSelect={onSelect}
           onValidity={onValidity}
         />
@@ -90,6 +96,7 @@ export default function TimeStep({
           quantity={flow === 'tickets' ? draft.tickets : 1}
           excludeId={editId}
           selected={primary}
+          paid={paid}
           onSelect={onSelect}
           onValidity={onValidity}
         />

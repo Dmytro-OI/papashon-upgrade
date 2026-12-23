@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { Check, Clock3, Info, ChevronDown, RefreshCw } from 'lucide-react';
 import { countLabel, api, Item, Service, money, today, kyivTime } from '../lib';
 import { Choice, privateIds, overlapsProgramme, minutes, durationLabel } from './model';
@@ -17,6 +17,7 @@ type Props = {
   window?: { start: string; end: string };
   compact?: boolean;
   busyTimes?: Item[];
+  paid?: boolean;
 };
 export default function ResourcePicker({
   service: s,
@@ -31,10 +32,14 @@ export default function ResourcePicker({
   window: timeWindow,
   busyTimes = [],
   compact = false,
+  paid = false,
 }: Props) {
   const [history, setHistory] = useState<Item[]>(selected);
   const isHost = privateIds.includes(s.id);
-  const itemId = isHost ? (selected[0]?.id ?? 0) : undefined;
+  const itemId =
+    isHost || s.kind === 'session' || s.kind === 'daily'
+      ? (selected[0]?.id ?? history[0]?.id ?? 0)
+      : undefined;
   const isMulti = ['bowling', 'billiards', 'table'].includes(s.id);
   const max = Math.max(
     1,
@@ -59,8 +64,12 @@ export default function ResourcePicker({
   const [retry, setRetry] = useState(0);
   const [manual, setManual] = useState(false);
   useEffect(() => {
-    setCount(Math.min(max, Math.max(recommended, selected.length)));
-  }, [recommended, s.id, max]);
+    setCount(
+      paid && selected.length
+        ? selected.length
+        : Math.min(max, Math.max(recommended, selected.length)),
+    );
+  }, [recommended, s.id, max, paid]);
   const { settings } = useApp();
   const [tableDuration, setTableDuration] = useState(selected[0]?.duration ?? s.duration);
   const opens = Math.max(
@@ -75,12 +84,28 @@ export default function ResourcePicker({
   const tableWindow = Math.max(0, closes - opens);
   const actualDuration =
     s.id === 'table'
-      ? Math.min(tableDuration, Math.max(30, tableWindow))
+      ? paid
+        ? tableDuration
+        : Math.min(tableDuration, Math.max(30, tableWindow))
       : (duration ??
         (excludeId
           ? [...selected, ...history].find((i) => i.service_id === s.id)?.duration
           : undefined) ??
         s.duration);
+  const requestKey = JSON.stringify([
+    s.id,
+    date,
+    participants,
+    quantity,
+    actualDuration,
+    count,
+    isMulti,
+    excludeId,
+    itemId,
+    retry,
+  ]);
+  const [loadedKey, setLoadedKey] = useState('');
+  const loadingResult = loading || loadedKey !== requestKey;
   useEffect(() => {
     let alive = true;
     setLoading(true);
@@ -118,7 +143,10 @@ export default function ResourcePicker({
         }
       })
       .finally(() => {
-        if (alive) setLoading(false);
+        if (alive) {
+          setLoading(false);
+          setLoadedKey(requestKey);
+        }
       });
     return () => {
       alive = false;
@@ -134,6 +162,7 @@ export default function ResourcePicker({
     excludeId,
     itemId,
     retry,
+    requestKey,
   ]);
   const inWindow = choices.filter(
     (c) => !timeWindow || (c.start >= timeWindow.start && c.end <= timeWindow.end),
@@ -160,8 +189,8 @@ export default function ResourcePicker({
       ) &&
       (isMulti ? selected.length === count : true),
   );
-  const valid = !!chosen && !loading && !error;
-  useEffect(() => {
+  const valid = !!chosen && !loadingResult && !error;
+  useLayoutEffect(() => {
     onValidity?.(valid);
   }, [valid, onValidity]);
   const select = (c: Choice) => {
@@ -231,7 +260,9 @@ export default function ResourcePicker({
               <button
                 key={n}
                 disabled={
-                  n < recommended || (s.capacity_by_count?.[n - 1] ?? Infinity) < participants
+                  (paid && n !== count) ||
+                  n < recommended ||
+                  (s.capacity_by_count?.[n - 1] ?? Infinity) < participants
                 }
                 className={n === count ? 'selected' : ''}
                 aria-pressed={n === count}
@@ -249,25 +280,29 @@ export default function ResourcePicker({
           </div>
         </div>
       )}
-      {s.id === 'table' && tableWindow >= 30 && (
+      {s.id === 'table' && (tableWindow >= 30 || paid) && (
         <label>
           Тривалість бронювання столика
           <select
             value={actualDuration}
+            disabled={paid}
             onChange={(event) => {
               setTableDuration(Number(event.target.value));
               setManual(false);
               onSelect([]);
             }}
           >
-            {Array.from({ length: Math.floor(tableWindow / 30) }, (_, index) => {
-              const value = (index + 1) * 30;
-              return (
-                <option key={value} value={value}>
-                  {durationLabel(value)}
-                </option>
-              );
-            })}
+            {Array.from(
+              { length: Math.floor(Math.max(tableWindow, paid ? actualDuration : 0) / 30) },
+              (_, index) => {
+                const value = (index + 1) * 30;
+                return (
+                  <option key={value} value={value}>
+                    {durationLabel(value)}
+                  </option>
+                );
+              },
+            )}
           </select>
         </label>
       )}
@@ -306,16 +341,16 @@ export default function ResourcePicker({
           Оберіть початок із кроком 30 хв. Показуємо час, коли вільні і ваша група, і ведучий.
         </p>
       )}
-      {hours && !loading && !isHost && (
+      {hours && !loadingResult && !isHost && (
         <p className="hours-note">
           Графік {hours.opens}–{hours.closes}
           {timeWindow && ' · доступний проміжок ' + timeWindow.start + '–' + timeWindow.end}
         </p>
       )}
-      {!loading && !error && remaining !== undefined && (
+      {!loadingResult && !error && remaining !== undefined && (
         <p className="hours-note">На цю дату залишилося квитків до парку — {remaining}.</p>
       )}
-      {loading ? (
+      {loadingResult ? (
         <div className="picker-loading" role="status">
           <RefreshCw size={18} />
           Шукаємо вільний час…
@@ -383,6 +418,7 @@ export default function ResourcePicker({
               className={valid && selectedTime === time ? 'selected' : ''}
               aria-pressed={valid && selectedTime === time}
               onClick={() => {
+                if (loadingResult) return;
                 select(
                   options.find(
                     (c) =>
@@ -398,7 +434,7 @@ export default function ResourcePicker({
           ))}
         </div>
       )}
-      {selected.length > 0 && !valid && !loading && (
+      {selected.length > 0 && !valid && !loadingResult && (
         <p className="field-message">
           <Info size={16} />
           Перевірте час після зміни дати, тривалості або кількості гостей. Попередній вибір{' '}

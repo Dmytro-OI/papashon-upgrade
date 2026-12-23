@@ -243,11 +243,15 @@ function Banner() {
         src="/hero.mp4"
         onPause={() => setPaused(true)}
         onPlay={() => setPaused(false)}
+        onError={() => setPaused(true)}
         aria-label="Розваги у Papashon Kids"
       />
       <button
         aria-label={paused ? 'Відтворити відео' : 'Призупинити відео'}
-        onClick={() => (paused ? video.current?.play() : video.current?.pause())}
+        onClick={() => {
+          if (paused) video.current?.play().catch(() => setPaused(true));
+          else video.current?.pause();
+        }}
       >
         {paused ? <Play size={17} /> : <Pause size={17} />}
       </button>
@@ -261,6 +265,7 @@ function Gallery({ photos }: { photos: Service[] }) {
     setIndex((i) => (i + offset + photos.length) % photos.length);
   }
   if (!photos.length) return null;
+  const photo = photos[index % photos.length];
   return (
     <section className="park-section" id="gallery-images">
       <h2>Галерея</h2>
@@ -288,12 +293,12 @@ function Gallery({ photos }: { photos: Service[] }) {
         <button aria-label="Закрити фото" onClick={() => dialog.current?.close()}>
           <X />
         </button>
-        <img src={photos[index].image} alt={photos[index].name} />
+        <img src={photo.image} alt={photo.name} />
         <div>
           <button aria-label="Попереднє фото" onClick={() => change(-1)}>
             <ChevronLeft />
           </button>
-          {photos[index].name}
+          {photo.name}
           <button aria-label="Наступне фото" onClick={() => change(1)}>
             <ChevronRight />
           </button>
@@ -379,12 +384,7 @@ export function Home() {
             </Link>
           </section>
         )}
-        <Gallery
-          photos={pick('kids', 'animator', 'heroes', 'bowling', 'mavka', 'table', 'lego').slice(
-            0,
-            6,
-          )}
-        />
+        <Gallery photos={pick('kids', 'animator', 'heroes', 'bowling', 'mavka', 'table', 'lego').slice(0, 6)} />
         <section className="park-section" id="price">
           <h2>Ціни</h2>
           <div className="venue-prices">

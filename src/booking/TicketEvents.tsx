@@ -10,9 +10,10 @@ type Props = {
   editId: number;
   onEditing: (editing: boolean) => void;
   setItems: (items: Item[]) => void;
+  paid?: boolean;
 };
 
-export default function TicketEvents({ draft, editId, onEditing, setItems }: Props) {
+export default function TicketEvents({ draft, editId, onEditing, setItems, paid = false }: Props) {
   const { settings, services } = useApp();
   const [main, ...events] = draft.items;
   events.sort((a, b) => a.start.localeCompare(b.start));
@@ -72,7 +73,7 @@ export default function TicketEvents({ draft, editId, onEditing, setItems }: Pro
                 </button>
                 <button
                   className="link-button"
-                  disabled={index !== null}
+                  disabled={paid || index !== null}
                   onClick={() => setItems(draft.items.filter((i) => i !== item))}
                 >
                   Прибрати
@@ -83,15 +84,18 @@ export default function TicketEvents({ draft, editId, onEditing, setItems }: Pro
         </ol>
       )}
       {index === null ? (
-        <button className="outline-button" onClick={() => edit(draft.items.length)}>
-          Додати сеанс
-        </button>
+        paid ? null : (
+          <button className="outline-button" onClick={() => edit(draft.items.length)}>
+            Додати сеанс
+          </button>
+        )
       ) : (
         <div className="event-editor">
           <div className="guest-field">
             <h3>Квитків на сеанс</h3>
             <Quantity
               label="Квитків на сеанс"
+              disabled={paid}
               min={1}
               max={draft.guests}
               value={count}
@@ -112,6 +116,7 @@ export default function TicketEvents({ draft, editId, onEditing, setItems }: Pro
             original={draft.items[index]}
             onSelect={setSelected}
             setValid={setValid}
+            paid={paid}
           />
           <div className="event-controls">
             <button className="outline-button" onClick={() => edit(null)}>

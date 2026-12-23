@@ -1,5 +1,5 @@
 import { useApp } from '../context';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, money, type Item, type Service } from '../lib';
 import {
   type Draft,
@@ -21,6 +21,7 @@ type Props = {
   onEditing: (active: boolean) => void;
   replaceGroup: (ids: string[], items: Item[]) => void;
   setItems: (items: Item[]) => void;
+  paid?: boolean;
 };
 
 type Editor = {
@@ -46,6 +47,7 @@ export function SessionOptions({
   original,
   onSelect,
   setValid,
+  paid = false,
 }: {
   date: string;
   editId: number;
@@ -56,11 +58,14 @@ export function SessionOptions({
   original?: Item;
   onSelect: (i: Item) => void;
   setValid: (valid: boolean) => void;
+  paid?: boolean;
 }) {
   const { services } = useApp();
   const [schedule, setSchedule] = useState<Record<string, Schedule>>({});
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
+  const key = JSON.stringify([date, children, editId, original?.id, retry]);
+  const [loadedKey, setLoadedKey] = useState('');
   useEffect(() => {
     let active = true;
     setSchedule({});
@@ -81,21 +86,28 @@ export function SessionOptions({
         }),
     )
       .then((entries) => {
-        if (active) setSchedule(Object.fromEntries(entries));
+        if (active) {
+          setSchedule(Object.fromEntries(entries));
+          setLoadedKey(key);
+        }
       })
       .catch((e) => {
-        if (active) setError(e.message);
+        if (active) {
+          setError(e.message);
+          setLoadedKey(key);
+        }
       });
     return () => {
       active = false;
     };
-  }, [date, children, services, editId, original, retry]);
+  }, [date, children, services, editId, original, retry, key]);
   const matching = (c: Choice) =>
     selected?.session_id === c.session_id &&
     selected?.start === c.start &&
     selected.end === c.end &&
     selected.quantity === children;
   const valid =
+    loadedKey === key &&
     !!selected &&
     !!schedule[selected.service_id]?.choices.some(
       (c) =>
@@ -104,7 +116,7 @@ export function SessionOptions({
         c.end <= (room.end ?? '') &&
         !overlapsProgramme(c, busy),
     );
-  useEffect(() => setValid(valid), [valid, setValid]);
+  useLayoutEffect(() => setValid(valid), [valid, setValid]);
   if (error)
     return (
       <p role="alert">
@@ -117,9 +129,9 @@ export function SessionOptions({
   return (
     <>
       {services
-        .filter((s) => s.kind === 'session')
+        .filter((s) => s.kind === 'session' && (!paid || s.id === original?.service_id))
         .map((s) => {
-          const result = schedule[s.id];
+          const result = loadedKey === key ? schedule[s.id] : undefined;
           const previous = original?.service_id === s.id ? original : undefined;
           const rate = previous?.price ?? s.price;
           return (
@@ -142,7 +154,7 @@ export function SessionOptions({
                     const c = result.choices.find((i) => i.start === t.start && i.end === t.end);
                     const reason =
                       t.start < room.start || t.end > (room.end ?? '')
-                        ? ['kids','tickets'].includes(room.service_id)
+                        ? ['kids', 'tickets'].includes(room.service_id)
                           ? 'Поза часом візиту'
                           : 'Поза часом свята'
                         : overlapsProgramme(t, busy)
@@ -199,6 +211,7 @@ export default function PartyOptions({
   onEditing,
   replaceGroup,
   setItems,
+  paid = false,
 }: Props) {
   const { services, settings } = useApp();
   const room = primary[0];
@@ -249,7 +262,7 @@ export default function PartyOptions({
   const heading = useRef<HTMLHeadingElement>(null);
   const editorPanel = useRef<HTMLDivElement>(null);
   const editing = !!editor;
-  useEffect(() => onEditing(editing), [editing, onEditing]);
+  useLayoutEffect(() => onEditing(editing), [editing, onEditing]);
   const original = editor?.original;
   const busy = events.filter((i) => i !== original);
   const current = privateOptions.find((s) => s.id === editor?.serviceId);
@@ -347,7 +360,7 @@ export default function PartyOptions({
                     </button>
                     <button
                       className="icon-btn"
-                      disabled={editing}
+                      disabled={paid || editing}
                       aria-label={'Прибрати ' + name}
                       title="Прибрати"
                       onClick={() => setItems(draft.items.filter((i) => i !== item))}
@@ -383,6 +396,7 @@ export default function PartyOptions({
                 min={1}
                 max={draft.children}
                 label="Дітей у програмі"
+                disabled={paid}
                 value={children}
                 onChange={(n) => {
                   if (n === children) return;
@@ -418,7 +432,7 @@ export default function PartyOptions({
                         key={s.id}
                         aria-label={s.name}
                         aria-pressed={s.id === editor.serviceId}
-                        disabled={!!issue}
+                        disabled={!!issue || (paid && s.id !== editor.original?.service_id)}
                         onClick={() => {
                           selectService(s);
                         }}
@@ -456,6 +470,7 @@ export default function PartyOptions({
                     onSelect={(items) => setEditor({ ...editor, selection: items[0] })}
                     onValidity={setValid}
                     compact
+                    paid={paid}
                   />
                 )}
               </>
@@ -470,6 +485,7 @@ export default function PartyOptions({
                 original={original}
                 onSelect={(item) => setEditor({ ...editor, selection: item })}
                 setValid={setValid}
+                paid={paid}
               />
             )}
             <div className="event-controls">
@@ -482,7 +498,9 @@ export default function PartyOptions({
               </button>
             </div>
           </div>
-        ) : services.some((s) => programmeIds.includes(s.id) && s.duration <= availableMinutes) ? (
+        ) : paid ? null : services.some(
+            (s) => programmeIds.includes(s.id) && s.duration <= availableMinutes,
+          ) ? (
           <div className="format-switch" role="group" aria-label="Додати розвагу">
             {canInvite && (
               <button onClick={() => startEdit('private')}>
@@ -513,7 +531,7 @@ export default function PartyOptions({
           </p>
         )}
       </section>
-      {park && !!draft.children && (
+      {park && !!draft.children && (!paid || parkTicket) && (
         <div className="park-addon">
           <div>
             <h3>Додати вхід до дитячого парку?</h3>
@@ -534,7 +552,7 @@ export default function PartyOptions({
             ) : parkTicket && parkTicket.quantity > parkLimit ? (
               <p className="field-message" role="alert">
                 На цю дату бракує місць.{' '}
-                {parkLimit > 0 ? (
+                {parkLimit > 0 && !paid ? (
                   <button className="link-button" onClick={() => setParkCount(parkLimit)}>
                     Зменшити кількість до {parkLimit}
                   </button>
@@ -547,6 +565,7 @@ export default function PartyOptions({
                 min={1}
                 max={parkLimit}
                 label="Квитків до парку"
+                disabled={paid}
                 value={parkTicket.quantity}
                 onChange={setParkCount}
               />
@@ -554,7 +573,7 @@ export default function PartyOptions({
           </div>
           <button
             className={parkTicket ? 'outline-button' : 'button secondary'}
-            disabled={!parkLimit && !parkTicket}
+            disabled={paid || (!parkLimit && !parkTicket)}
             onClick={() =>
               replaceGroup(
                 ['kids'],
@@ -584,11 +603,18 @@ export default function PartyOptions({
           </button>
         </div>
       )}
-      <Meals services={services} items={draft.items} places={primary} onChange={setItems} />
+      <Meals
+        services={services}
+        items={draft.items}
+        places={primary}
+        onChange={setItems}
+        paid={paid}
+      />
       <CelebrationExtras
         services={services}
         items={draft.items}
         children={draft.children}
+        paid={paid}
         onChange={setItems}
       />
     </>

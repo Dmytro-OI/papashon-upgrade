@@ -51,6 +51,7 @@ type Props = {
   service?: Service;
   editId: number;
   onTicketIssue: (message: string) => void;
+  paid?: boolean;
 };
 
 type Availability = {
@@ -64,7 +65,7 @@ function TicketCapacity({
   editId,
   onTicketIssue,
   onReduce,
-}: Pick<Props, 'draft' | 'editId' | 'onTicketIssue'> & { onReduce: (n: number) => void }) {
+}: Pick<Props, 'draft' | 'editId' | 'onTicketIssue'> & { onReduce?: (n: number) => void }) {
   const { date, service_id, tickets } = draft;
   const [result, setResult] = useState<Availability>();
   const [error, setError] = useState('');
@@ -73,7 +74,14 @@ function TicketCapacity({
   useEffect(() => {
     if (!validDate) return;
     let active = true;
-    const params = new URLSearchParams({ date, service_id, exclude: String(editId) });
+    setResult(undefined);
+    const params = new URLSearchParams({
+      date,
+      service_id,
+      exclude: String(editId),
+      item_id: String(draft.items[0]?.id ?? 0),
+    });
+
     api<Availability>('/availability?' + params)
       .then((data) => {
         if (active) setResult(data);
@@ -126,7 +134,7 @@ function TicketCapacity({
         ? 'Доступно на день — ' + countLabel(remaining, 'tickets')
         : 'Вільні місця за сеансами — ' +
           sessions.map((t) => t.start + ' (' + t.remaining + ')').join(' · ')}
-      {tickets > remaining && (
+      {tickets > remaining && onReduce && (
         <div className="field-message error-message">
           <button className="link-button" onClick={() => onReduce(remaining)}>
             Обрати {countLabel(remaining, 'tickets')}
@@ -144,6 +152,7 @@ export default function VisitStep({
   service,
   editId,
   onTicketIssue,
+  paid = false,
 }: Props) {
   const { services, settings } = useApp();
   const limit = service?.max_group_capacity ?? 0;
@@ -161,6 +170,22 @@ export default function VisitStep({
   }
   const setTickets = (tickets: number) => setDraft((d) => ({ ...d, ...ticketFields(d, tickets) }));
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
+  const canChangeChildren = (children: number) => {
+    if (flow !== 'party' || children >= draft.children) return true;
+    const affected = draft.items.some(
+      (i) =>
+        ['kids', 'facepaint', ...programmeIds].includes(i.service_id) &&
+        (i.participants ?? i.quantity) > children,
+    );
+    return (
+      !affected ||
+      window.confirm(
+        children === 0
+          ? 'Вибрані дитячі послуги буде прибрано. Продовжити?'
+          : 'Кількість дітей у вибраних послугах буде зменшено. Продовжити?',
+      )
+    );
+  };
   function partyItems(d: Draft, children: number) {
     if (flow !== 'party' || children === d.children) return d.items;
     if (children === 0)
@@ -181,7 +206,8 @@ export default function VisitStep({
       return i;
     });
   }
-  const updateGuests = (n: number) =>
+  const updateGuests = (n: number) => {
+    if (!canChangeChildren(Math.min(draft.children, n))) return;
     setDraft((d) => ({
       ...d,
       guests: n,
@@ -194,6 +220,7 @@ export default function VisitStep({
           d.service_id !== 'kids' && d.tickets === d.guests ? n : Math.min(d.tickets, n),
         )),
     }));
+  };
 
   return (
     <div className="wizard-section">
@@ -215,6 +242,7 @@ export default function VisitStep({
               <button
                 className={service?.id === s.id ? 'selected' : ''}
                 key={s.id}
+                disabled={paid && s.id !== service?.id}
                 onClick={() => {
                   if (s.id === service?.id) return;
                   if (
@@ -266,6 +294,7 @@ export default function VisitStep({
           min={1}
           max={120}
           label="Гостей загалом"
+          disabled={paid}
           value={draft.guests}
           onChange={updateGuests}
         />
@@ -293,15 +322,17 @@ export default function VisitStep({
           </div>
           <Quantity
             label="Кількість дітей"
+            disabled={paid}
             max={draft.guests}
             value={draft.children}
-            onChange={(children) =>
+            onChange={(children) => {
+              if (!canChangeChildren(children)) return;
               setDraft((d) => ({
                 ...d,
                 children,
                 items: partyItems(d, children),
-              }))
-            }
+              }));
+            }}
           />
         </div>
       )}
@@ -320,6 +351,7 @@ export default function VisitStep({
             </div>
             <Quantity
               label="Учасників гри"
+              disabled={paid}
               min={1}
               max={draft.guests}
               value={draft.participants}
@@ -329,7 +361,7 @@ export default function VisitStep({
           {draft.participants > limit && (
             <div role="alert" className="field-message error-message">
               Забагато гравців для одночасної гри.{' '}
-              {limit > 0 && (
+              {!paid && limit > 0 && (
                 <button className="link-button" onClick={() => set({ participants: limit })}>
                   Гратимуть {limit}, решта — глядачі
                 </button>
@@ -344,6 +376,7 @@ export default function VisitStep({
                   key={n}
                   className={draft.duration === n ? 'selected' : ''}
                   aria-pressed={draft.duration === n}
+                  disabled={paid && draft.duration !== n}
                   onClick={() => set({ duration: n })}
                 >
                   {durationLabel(n)}
@@ -371,6 +404,7 @@ export default function VisitStep({
             min={1}
             max={draft.guests}
             label="Кількість квитків"
+            disabled={paid}
             value={draft.tickets}
             onChange={setTickets}
           />
@@ -382,11 +416,12 @@ export default function VisitStep({
           draft={draft}
           editId={editId}
           onTicketIssue={onTicketIssue}
-          onReduce={setTickets}
+          onReduce={paid ? undefined : setTickets}
         />
       )}
       {flow === 'tickets' &&
         service?.kind === 'session' &&
+        !paid &&
         services.some((s) => s.id === 'private-' + service.id) && (
           <p className="hours-note">
             Потрібен власний час і ведучий?{' '}

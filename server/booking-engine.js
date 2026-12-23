@@ -65,6 +65,8 @@ function validateSelection(type, items, guests, children) {
     const selected = items.filter((i) => rooms.includes(i.service_id));
     if (selected.length !== 1) fail('Для одного свята оберіть одну тематичну кімнату.');
     const [room] = selected;
+    if (byId('kids').some((i) => i.start !== room.start))
+      fail('Вхід до дитячого парку під час свята починається разом з орендою кімнати.');
     const programme = items
       .filter((i) => privateIds.includes(i.service_id) || i.kind === 'session')
       .sort((a, b) => a.start.localeCompare(b.start));
@@ -120,6 +122,13 @@ function validateSelection(type, items, guests, children) {
       fail('Оберіть місце й час частування в межах гри, оренди кімнати або бронювання столика.');
   }
 }
+function inferBookingType(items) {
+  if (items.some((i) => rooms.includes(i.service_id))) return 'party';
+  if (items.some((i) => i.service_id === 'bowling')) return 'bowling';
+  if (items.some((i) => i.service_id === 'billiards')) return 'billiards';
+  if (items.some((i) => i.service_id === 'table')) return 'cafe';
+  return 'tickets';
+}
 export function bookingEngine({ all, one, validateDate }) {
   function dailyEvents(date, excludeId = 0) {
     return all(
@@ -146,19 +155,18 @@ export function bookingEngine({ all, one, validateDate }) {
       fail('Додайте від 1 до 50 позицій.');
     if (input.items.some((i) => !i || typeof i.service_id !== 'string'))
       fail('Некоректна позиція.');
-    const savedType = excludeId
-      ? one('SELECT booking_type FROM orders WHERE id=?', excludeId)?.booking_type
-      : null;
-    const bookingType = savedType ?? input.booking_type;
-    if (
-      savedType !== 'legacy' &&
-      (typeof bookingType !== 'string' || !Object.hasOwn(allowed, bookingType))
-    )
+    const saved = excludeId ? one('SELECT booking_type FROM orders WHERE id=?', excludeId) : null;
+    if (excludeId && !saved) fail('Замовлення не знайдено.', 404);
+    const previous = excludeId ? all('SELECT * FROM order_items WHERE order_id=?', excludeId) : [];
+    const bookingType =
+      saved?.booking_type === 'legacy'
+        ? inferBookingType(previous)
+        : (saved?.booking_type ?? input.booking_type);
+    if (typeof bookingType !== 'string' || !Object.hasOwn(allowed, bookingType))
       fail('Оберіть вид бронювання.');
     const hours = one('SELECT * FROM settings WHERE id=1');
-    const previous = excludeId ? all('SELECT * FROM order_items WHERE order_id=?', excludeId) : [];
     const occupied = all(
-      "SELECT i.* FROM order_items i JOIN orders o ON i.order_id=o.id WHERE o.date=? AND o.status IN ('pending','confirmed') AND o.id!=?",
+      "SELECT i.* FROM order_items i JOIN orders o ON i.order_id=o.id WHERE o.date=? AND (o.status IN ('pending','confirmed') OR (o.status='completed' AND i.kind='daily')) AND o.id!=?",
       input.date,
       excludeId,
     );
@@ -200,6 +208,7 @@ export function bookingEngine({ all, one, validateDate }) {
       let duration = Number(raw.duration ?? old?.duration ?? s.duration);
       if (s.kind === 'extra') duration = 0;
       else if (flexible(s.id)) checkDuration(s.id, duration);
+      else if (s.kind === 'daily') duration = old?.duration ?? s.duration;
       else duration = old?.duration ?? (old?.end ? mins(old.end) - mins(old.start) : s.duration);
       let start = raw.start ?? '',
         end = '',
@@ -285,7 +294,9 @@ export function bookingEngine({ all, one, validateDate }) {
       const rate = old?.rate ?? old?.price ?? s.price;
       let rate_duration =
         old?.rate_duration ??
-        (old && old.start && old.end ? mins(old.end) - mins(old.start) : s.duration);
+        (s.kind !== 'daily' && old && old.start && old.end
+          ? mins(old.end) - mins(old.start)
+          : s.duration);
       if (!rate_duration) rate_duration = s.duration;
       const price = flexible(s.id)
         ? round((rate * duration) / rate_duration)
@@ -323,7 +334,7 @@ export function bookingEngine({ all, one, validateDate }) {
     }
     if (!built.some((i) => i.kind !== 'extra'))
       fail('Додайте відвідування або бронювання до замовлення.');
-    if (bookingType !== 'legacy') validateSelection(bookingType, built, guests, children);
+    validateSelection(bookingType, built, guests, children);
     return {
       items: built,
       total: round(built.reduce((n, i) => n + i.quantity * i.price, 0)),
@@ -394,7 +405,7 @@ export function bookingEngine({ all, one, validateDate }) {
         : [null];
     const sessions = s.kind === 'session' ? events.filter((e) => e.service_id === sid) : null;
     const occupied = all(
-      "SELECT i.* FROM order_items i JOIN orders o ON o.id=i.order_id WHERE o.date=? AND o.status IN ('pending','confirmed') AND o.id!=? AND (i.service_id=? OR (?=1 AND i.resource_id IS NOT NULL))",
+      "SELECT i.* FROM order_items i JOIN orders o ON o.id=i.order_id WHERE o.date=? AND (o.status IN ('pending','confirmed') OR (o.status='completed' AND i.kind='daily')) AND o.id!=? AND (i.service_id=? OR (?=1 AND i.resource_id IS NOT NULL))",
       date,
       excludeId,
       sid,
@@ -493,11 +504,11 @@ export function bookingEngine({ all, one, validateDate }) {
           resource_id: r?.id,
           session_id: session?.session_id,
           duration,
-          participants: Number(guests),
+          participants: s.kind === 'resource' ? guests : qty,
         };
         if ((hosted && s.capacity < guests) || (r && r.capacity < guests)) continue;
         if (!r && remaining(session) < qty) continue;
-        const price = flexible(sid) ? round((s.price * duration) / s.duration) : s.price * qty;
+        const price = flexible(sid) ? round((s.price * duration) / s.duration) : s.price;
         let latestEnd;
         if (rooms.includes(sid)) {
           latestEnd = [

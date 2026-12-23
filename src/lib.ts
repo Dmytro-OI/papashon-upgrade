@@ -48,6 +48,7 @@ export type Order = {
   created: string;
   total: number;
   booking_type?: string;
+  revision?: number;
   children?: number;
   client_name: string;
   client_email: string;

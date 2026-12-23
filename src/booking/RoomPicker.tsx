@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Check, Clock3 } from 'lucide-react';
 import { api, Item, Service, money } from '../lib';
 import { Choice, clockAdd, minutes, durationLabel } from './model';
@@ -9,6 +9,7 @@ type Props = {
   guests: number;
   editId: number;
   selected?: Item;
+  paid?: boolean;
   onSelect: (items: Item[]) => void;
   onValidity: (valid: boolean) => void;
 };
@@ -19,6 +20,7 @@ export default function RoomPicker({
   guests,
   editId,
   selected,
+  paid = false,
   onSelect,
   onValidity,
 }: Props) {
@@ -27,6 +29,9 @@ export default function RoomPicker({
   const [retry, setRetry] = useState(0);
   const [pending, setPending] = useState('');
   const [original] = useState(selected?.service_id === room.id ? selected : undefined);
+  const key = JSON.stringify([room.id, date, guests, editId, retry]);
+  const [loadedKey, setLoadedKey] = useState('');
+  const loading = key !== loadedKey;
   useEffect(() => {
     let active = true;
     setError('');
@@ -41,16 +46,22 @@ export default function RoomPicker({
     });
     api<Openings>('/availability?' + query)
       .then((result) => {
-        if (active) setOpenings(result);
+        if (active) {
+          setOpenings(result);
+          setLoadedKey(key);
+        }
       })
       .catch((e) => {
-        if (active) setError(e.message);
+        if (active) {
+          setError(e.message);
+          setLoadedKey(key);
+        }
       });
     return () => {
       active = false;
     };
-  }, [room.id, date, guests, editId, retry]);
-  const slots = openings?.choices ?? [];
+  }, [room.id, date, guests, editId, retry, key]);
+  const slots = loading ? [] : (openings?.choices ?? []);
   const start = pending || selected?.start || '';
   const candidates = slots.filter((i) => i.start === start);
   const last = candidates
@@ -59,19 +70,22 @@ export default function RoomPicker({
     .at(-1);
   const ends: string[] = [];
   if (start && last)
-    for (let end = clockAdd(start, 60); end <= last; end = clockAdd(end, 30)) ends.push(end);
+    for (let end = clockAdd(start, 60); end <= last; end = clockAdd(end, 30)) {
+      if (!paid || minutes(end) - minutes(start) === original?.duration) ends.push(end);
+    }
   const endChoice = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (pending && endChoice.current)
       endChoice.current.scrollIntoView({ block: 'center', behavior: 'instant' });
   }, [pending]);
   const valid =
+    !loading &&
     !!selected &&
     selected.service_id === room.id &&
     selected.participants === guests &&
     ends.includes(selected.end ?? '') &&
     candidates.some((i) => i.resource_id === selected.resource_id && i.latestEnd! >= selected.end!);
-  useEffect(() => onValidity(valid), [valid, onValidity]);
+  useLayoutEffect(() => onValidity(valid), [valid, onValidity]);
   const rate = original?.rate ?? original?.price ?? room.price;
   const base = original?.rate_duration || original?.duration || room.duration;
   const cost = (duration: number) => Math.round(((rate * duration) / base) * 100) / 100;
@@ -117,7 +131,7 @@ export default function RoomPicker({
             Повторити
           </button>
         </div>
-      ) : !openings ? (
+      ) : loading || !openings ? (
         <p role="status">Перевіряємо кімнату…</p>
       ) : (
         <>
@@ -128,7 +142,19 @@ export default function RoomPicker({
             <p className="field-message">Вільної години немає. Спробуйте іншу кімнату або дату.</p>
           ) : (
             <div className="slot-grid" role="group" aria-label="Початок свята">
-              {[...new Set(slots.map((i) => i.start))].map((t) => (
+              {[
+                ...new Set(
+                  slots
+                    .filter(
+                      (i) =>
+                        !paid ||
+                        (original &&
+                          minutes(i.latestEnd ?? i.end) - minutes(i.start) >=
+                            (original.duration ?? 0)),
+                    )
+                    .map((i) => i.start),
+                ),
+              ].map((t) => (
                 <button
                   key={t}
                   className={t === start ? 'selected' : ''}
@@ -144,6 +170,11 @@ export default function RoomPicker({
                 </button>
               ))}
             </div>
+          )}
+          {start && !ends.length && paid && (
+            <p className="field-message">
+              На цей час кімната недоступна на всю тривалість вашого замовлення.
+            </p>
           )}
           {ends.length > 0 && (
             <div className="end-choice" ref={endChoice}>

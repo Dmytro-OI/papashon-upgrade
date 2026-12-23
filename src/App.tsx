@@ -34,12 +34,14 @@ export default function App() {
       .finally(() => setLoading(false));
   }, []);
   useEffect(() => {
-    if (loc.hash)
-      setTimeout(
+    if (loc.hash) {
+      const timer = setTimeout(
         () => document.getElementById(loc.hash.slice(1))?.scrollIntoView({ behavior: 'smooth' }),
         80,
       );
-    else window.scrollTo(0, 0);
+      return () => clearTimeout(timer);
+    }
+    window.scrollTo(0, 0);
   }, [loc.pathname, loc.hash, loading]);
   return (
     <AppContext.Provider value={{ user, setUser, services, refresh, loading, error, settings }}>
@@ -65,7 +67,7 @@ export default function App() {
           <Route path="/book/:flow" element={<Booking />} />
           <Route path="/account" element={<Account />} />
           <Route path="/orders/:id" element={<OrderDetail />} />
-          <Route path="/orders/:id/invoice" element={<Invoice />} />
+          <Route path="/orders/:id/invoice" element={<Invoice key={user?.id ?? 'guest'} />} />
           <Route path="/admin/*" element={<Admin />} />
           <Route
             path="*"

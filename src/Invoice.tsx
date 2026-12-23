@@ -10,10 +10,20 @@ export function Invoice() {
   const [o, setO] = useState<Order | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {
+    let active = true;
+    setO(null);
+    setError('');
     if (user)
       api<Order>('/orders/' + id + '/invoice')
-        .then(setO)
-        .catch((e) => setError(e.message));
+        .then((order) => {
+          if (active) setO(order);
+        })
+        .catch((e) => {
+          if (active) setError(e.message);
+        });
+    return () => {
+      active = false;
+    };
   }, [user, id]);
   if (!user)
     return (
@@ -26,13 +36,13 @@ export function Invoice() {
           <ArrowLeft size={16} />
           До замовлення
         </Link>
-        <button className="button" disabled={!o} onClick={() => window.print()}>
+        <button className="button" disabled={String(o?.id) !== id} onClick={() => window.print()}>
           <Printer size={18} />
           Друк / Зберегти PDF
         </button>
       </div>
       <ErrorBox error={error} />
-      {o ? (
+      {o && String(o.id) === id ? (
         <article className="invoice">
           <div className="row-between">
             <strong className="invoice-brand">
@@ -64,6 +74,7 @@ export function Invoice() {
               <h4>Деталі візиту</h4>
               <p>
                 {dateLabel(o.date)} · {countLabel(o.guests, 'guests')}
+                {!!o.children && ' · ' + countLabel(o.children, 'children')}
                 <br />
                 Львів · Victoria Gardens
               </p>

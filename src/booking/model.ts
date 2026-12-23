@@ -1,4 +1,4 @@
-import { Item, Service, today, tomorrow } from '../lib';
+import { Item, Service, today, tomorrow, futureDate } from '../lib';
 
 export const privateIds = ['private-show', 'private-workshop', 'animator'];
 export const programmeIds = ['show', 'workshop', ...privateIds];
@@ -7,6 +7,7 @@ export type Choice = Item & { end: string; latestEnd?: string; resources?: Choic
 export type Draft = {
   version: 2;
   booking_type: Flow | 'legacy';
+  expectedRevision?: number;
   date: string;
   guests: number;
   children: number;
@@ -121,11 +122,38 @@ export function readDraft(flow: Flow, sid?: string): Draft {
     if (
       d?.version === 2 &&
       d.booking_type === flow &&
+      /^\d{4}-\d{2}-\d{2}$/.test(d.date ?? '') &&
       d.date >= today() &&
+      d.date <= futureDate(180) &&
+      primaryIds(flow).includes(d.service_id) &&
+      Number.isInteger(d.guests) &&
+      d.guests >= 1 &&
+      d.guests <= 120 &&
+      Number.isInteger(d.children) &&
+      d.children >= 0 &&
+      d.children <= d.guests &&
+      Number.isInteger(d.tickets) &&
+      d.tickets >= 1 &&
+      Number.isInteger(d.participants) &&
+      d.participants >= 1 &&
+      Number.isInteger(d.duration) &&
+      d.duration >= 30 &&
+      d.duration <= 1440 &&
+      typeof d.comment === 'string' &&
       Array.isArray(d.items) &&
       Number.isInteger(d.stage) &&
       d.stage >= 0 &&
-      d.stage < flows[flow].steps.length
+      d.stage < flows[flow].steps.length &&
+      d.items.every(
+        (i: Item) =>
+          i &&
+          typeof i.service_id === 'string' &&
+          typeof i.start === 'string' &&
+          Number.isInteger(i.quantity) &&
+          i.quantity >= 1 &&
+          i.quantity <= 120,
+      ) &&
+      (d.stage < 2 || d.items.some((i: Item) => i.service_id === d.service_id && i.start && i.end))
     )
       return d;
   } catch {}
