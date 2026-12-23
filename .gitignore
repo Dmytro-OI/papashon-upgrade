@@ -2,12 +2,14 @@ node_modules/
 dist/
 data/
 docs/
-tests/
+tests/*
+!tests/api.test.js
 tmp/
 coverage/
 playwright-report/
 test-results/
 *.md
+!README.md
 *.log
 *.tsbuildinfo
 *.sqlite*
